@@ -21,9 +21,11 @@ from .dsp import FS
 
 log = logging.getLogger("tts")
 # Ritmo (%) y tono (Hz) que se suman a los que eligió la persona.
-EMOCION = {"normal": (0, 0), "euforia": (10, 14), "calma": (-6, -3)}
+EMOCION = {"normal": (0, 0), "euforia": (4, 14), "calma": (-6, -3)}
 MUESTRA = ("¡Muy buenas, mi gente! Dos outs, corredor en segunda, y viene al bate Luis Mateo. "
            "¡Le dio con todo! ¡Se va, se va, se va... y se fue! ¡Jonrón! Esa pelota pidió pasaporte.")
+MUESTRA_ANUNCIO = ("Este juego llega a ustedes gracias a nuestros patrocinadores. "
+                   "Visítenos hoy mismo y pregunte por la oferta especial de la liga. ¡Los esperamos!")
 # Voces conocidas primero. Las multilingües entonan de forma más humana; las dominicanas tienen el acento.
 PREFERIDAS = {
     "en-US-AndrewMultilingualNeural": ("Andrew", "hombre, natural y cálida"), "en-US-BrianMultilingualNeural": ("Brian", "hombre, natural y relajada"),
@@ -61,16 +63,42 @@ def cabina(x: np.ndarray) -> np.ndarray:
     return (y * (0.7 / pico) if pico > 0.01 else y).astype(np.float32)
 
 
-def frases(texto: str) -> list[str]:
-    """Trozos con sentido propio, para que cada uno lleve su entonación."""
+def frases(texto: str, minimo: int = 12) -> list[str]:
+    """Trozos con sentido propio, para que cada uno lleve su entonación. Ninguno queda por debajo de `minimo` letras."""
     partes = [p.strip() for p in re.split(r"(?<=[.!?…])\s+(?=[¡¿A-ZÁÉÍÓÚÑ0-9])", texto) if p.strip()]
     salida: list[str] = []
     for p in partes:
-        if salida and (len(p) < 12 or len(salida[-1]) < 12):
+        if salida and len(salida[-1]) < minimo:
             salida[-1] += " " + p
         else:
             salida.append(p)
+    if len(salida) > 1 and len(salida[-1]) < minimo:
+        salida[-2:] = [" ".join(salida[-2:])]
     return salida or [texto]
+
+
+def idioma(voz: str) -> str:
+    """Las voces multilingües se piden en español de México; las demás, en el suyo."""
+    return "es-MX" if "Multilingual" in voz or not voz.startswith("es-") else "-".join(voz.split("-")[:2])
+
+
+def _hablar_espanol() -> bool:
+    """edge-tts marca todo como inglés y las voces multilingües leen «se va» como «sava». Aquí se marca el idioma real."""
+    from edge_tts import communicate
+    original = getattr(communicate, "mkssml", None)
+    if original is None:                      # otra versión de la librería: se queda como venga
+        return False
+    if not getattr(original, "en_espanol", False):
+        def mkssml(tc, texto):
+            corto = re.sub(r".*[(,]\s*([a-z]{2,3}-[A-Z]{2}),\s*(\w+)\)$", r"\1-\2", tc.voice)    # la librería alarga el nombre de la voz
+            return original(tc, texto).replace("xml:lang='en-US'", f"xml:lang='{idioma(corto) if _espanol else 'en-US'}'", 1)
+        mkssml.en_espanol = True
+        communicate.mkssml = mkssml
+    return True
+
+
+_espanol = True        # pasa a False si el servicio rechazara el pedido marcado en español
+REPETIDO = re.compile(r"\b(\w+(?: \w+){0,2}),? +\1\b", re.I)
 
 
 class Voz:
@@ -84,7 +112,7 @@ class Voz:
         orden = [config.TTS_PROVEEDOR] + (["piper"] if config.TTS_PROVEEDOR != "piper" and config.PIPER_MODELO else [])
         ultimo: Exception | None = None
         for p in orden:
-            clave = hashlib.sha1(f"2|{p}|{voz}|{config.VOZ_RITMO}|{config.VOZ_TONO}|{config.PIPER_MODELO}|{emocion}|{texto}".encode()).hexdigest()
+            clave = hashlib.sha1(f"3|{p}|{voz}|{config.VOZ_RITMO}|{config.VOZ_TONO}|{config.PIPER_MODELO}|{emocion}|{texto}".encode()).hexdigest()
             archivo = self.cache / f"{clave}.npy"
             if archivo.exists():                    # frases repetidas salen sin espera
                 return np.load(archivo).astype(np.float32) / 32767
@@ -103,13 +131,16 @@ class Voz:
         import edge_tts
         import soundfile
         ritmo, tono = EMOCION[emocion]
-        trozos = frases(texto)
+        # Una voz multilingüe adivina el idioma por el texto: con frases largas no se confunde.
+        trozos = frases(texto, 60 if "Multilingual" in voz else 12)
 
         async def bajar(i: int, frase: str) -> np.ndarray:
             # Pequeña variación fija por frase: nadie dice todo a la misma velocidad y en el mismo tono.
             azar = zlib.crc32(frase.encode())
             grito = 5 if "¡" in frase and emocion != "calma" else 0
             r = max(-40, min(60, config.VOZ_RITMO + ritmo + azar % 7 - 3))
+            if REPETIDO.search(frase):         # «se va, se va, se va»: despacio, para que no se peguen las sílabas
+                r = min(r, -8)
             t = max(-40, min(60, config.VOZ_TONO + tono + grito + (azar >> 8) % 7 - 3))
             datos = b""
             async for parte in edge_tts.Communicate(frase, voz, rate=f"{r:+d}%", pitch=f"{t:+d}Hz").stream():
@@ -117,7 +148,23 @@ class Voz:
                     datos += parte["data"]
             x, fs = await asyncio.to_thread(soundfile.read, io.BytesIO(datos), dtype="float32")
             return _recortar(await asyncio.to_thread(_a_48k, x, fs))
-        partes = await asyncio.wait_for(asyncio.gather(*(bajar(i, f) for i, f in enumerate(trozos))), 12)
+
+        async def todo():
+            return await asyncio.wait_for(asyncio.gather(*(bajar(i, f) for i, f in enumerate(trozos))), 12)
+        global _espanol
+        marcado = _hablar_espanol() and _espanol
+        try:
+            partes = await todo()
+        except edge_tts.exceptions.NoAudioReceived:
+            if not marcado:
+                raise
+            _espanol = False                  # si así tampoco responde, la falla no era del idioma
+            try:
+                partes = await todo()
+            except Exception:
+                _espanol = True
+                raise
+            log.warning("El servicio de voz no aceptó el idioma español; sigo sin marcarlo")
         return await asyncio.to_thread(cabina, _unir(partes, trozos))
 
     async def _piper(self, texto, emocion, voz):

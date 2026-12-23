@@ -190,6 +190,63 @@ def test_pedidos_al_servicio_de_voz(tmp_path, monkeypatch):
     monkeypatch.setattr(edge_tts, "Communicate", Falso)
     monkeypatch.setattr(config, "TTS_PROVEEDOR", "edge")
     antes = config.TTS_VOZ
-    x = asyncio.run(Voz(tmp_path).sintetizar("¡Muy buenas, mi gente querida! Vamos con la quinta entrada del juego.", "euforia", "en-US-AndrewMultilingualNeural"))
-    assert len(pedidos) == 2 and {p[1] for p in pedidos} == {"en-US-AndrewMultilingualNeural"} and pedidos[0][2:] != pedidos[1][2:]
+    x = asyncio.run(Voz(tmp_path).sintetizar("¡Muy buenas, mi gente querida! Vamos con la quinta entrada del juego.", "euforia", "es-DO-RamonaNeural"))
+    assert len(pedidos) == 2 and {p[1] for p in pedidos} == {"es-DO-RamonaNeural"} and pedidos[0][2:] != pedidos[1][2:]
     assert all(p[2][0] in "+-" and p[3].endswith("Hz") for p in pedidos) and 0.9 * FS < len(x) < 1.3 * FS and config.TTS_VOZ == antes
+
+
+def test_la_voz_se_pide_en_espanol():
+    """edge-tts manda todo como inglés; sin esto «se va» sale «sava»."""
+    from edge_tts import Communicate, communicate
+    from narrador.audio import tts
+    assert tts._hablar_espanol() and tts._hablar_espanol()
+    for v, lengua in (("en-US-AndrewMultilingualNeural", "es-MX"), ("es-DO-EmilioNeural", "es-DO"), ("es-VE-SebastianNeural", "es-VE")):
+        s = communicate.mkssml(Communicate("¡Se va!", v).tts_config, "¡Se va!")
+        assert f"xml:lang='{lengua}'" in s and "en-US'" not in s.split("<voice")[0], s
+    assert tts.REPETIDO.search("¡Se va, se va, se va... y se fue!") and not tts.REPETIDO.search("Base por bolas para Luis Mateo.")
+    assert len(tts.frases(tts.MUESTRA, 60)) == 2
+
+
+def test_si_rechazan_el_espanol_sigue_hablando(tmp_path, monkeypatch):
+    import io
+    import edge_tts
+    import soundfile
+    from narrador import config
+    from narrador.audio import tts
+
+    class Quisquilloso:
+        def __init__(self, *a, **k): pass
+        async def stream(self):
+            if tts._espanol:
+                raise edge_tts.exceptions.NoAudioReceived("x")
+            b = io.BytesIO()
+            soundfile.write(b, voz(0.5)[::2], 24000, format="WAV")
+            yield {"type": "audio", "data": b.getvalue()}
+    monkeypatch.setattr(edge_tts, "Communicate", Quisquilloso)
+    monkeypatch.setattr(config, "TTS_PROVEEDOR", "edge")
+    monkeypatch.setattr(tts, "_espanol", True)
+    assert len(asyncio.run(tts.Voz(tmp_path).sintetizar("Hola, mi gente."))) > 1000 and tts._espanol is False
+
+
+def test_los_anuncios_llevan_su_propia_voz(monkeypatch):
+    from narrador import config
+    from narrador.cerebro.turnos import Turnos
+    pedidos = []
+
+    class V:
+        async def sintetizar(self, texto, emocion="normal", voz=""):
+            pedidos.append((texto, voz))
+
+    class M:
+        def suena(self, canal): return True
+
+    async def correr():
+        t = Turnos.__new__(Turnos)
+        t.voz, t.motor, t.cola, t.cola_intercom, t.actual, t._avisar = V(), M(), [], [], None, lambda: None
+        monkeypatch.setattr(config, "VOZ_ANUNCIOS", "es-DO-RamonaNeural")
+        t.aire("Ponche.", "jugada"); t.aire("Compre aquí.", "comercial")
+        monkeypatch.setattr(config, "VOZ_ANUNCIOS", "igual")
+        t.aire("Compre allá.", "comercial")
+        await asyncio.gather(*(i.audio for i in t.cola))
+    asyncio.run(correr())
+    assert pedidos == [("Ponche.", ""), ("Compre aquí.", "es-DO-RamonaNeural"), ("Compre allá.", "")]

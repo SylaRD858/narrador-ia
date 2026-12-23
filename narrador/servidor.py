@@ -972,7 +972,7 @@ async def voz_ver():
         voces = await voces_disponibles()
     except Exception as e:
         raise HTTPException(503, "No pude traer la lista de voces. Revise el internet") from e
-    return {"voces": voces, "actual": config.TTS_VOZ, "ritmo": config.VOZ_RITMO, "tono": config.VOZ_TONO}
+    return {"voces": voces, "actual": config.TTS_VOZ, "anuncios": config.VOZ_ANUNCIOS, "ritmo": config.VOZ_RITMO, "tono": config.VOZ_TONO}
 
 
 def _voz_ok(voz: str) -> str:
@@ -982,24 +982,27 @@ def _voz_ok(voz: str) -> str:
 
 
 @api.put("/api/voz", dependencies=[Depends(control)])
-def voz_guardar(voz: str = Body(), ritmo: int = Body(), tono: int = Body()):
+def voz_guardar(voz: str = Body(), ritmo: int = Body(), tono: int = Body(), anuncios: str = Body("igual")):
     from .asistente import guardar_env
     if not (-20 <= ritmo <= 30 and -20 <= tono <= 20):
         raise ValueError("Ritmo o tono fuera de rango")
-    config.TTS_PROVEEDOR, config.TTS_VOZ, config.VOZ_RITMO, config.VOZ_TONO = "edge", _voz_ok(voz), ritmo, tono
-    guardar_env({"TTS_PROVEEDOR": "edge", "TTS_VOZ": voz, "VOZ_RITMO": str(ritmo), "VOZ_TONO": str(tono)})
+    _voz_ok(voz)
+    if anuncios != "igual":
+        _voz_ok(anuncios)
+    config.TTS_PROVEEDOR, config.TTS_VOZ, config.VOZ_ANUNCIOS = "edge", voz, anuncios
+    guardar_env({"TTS_PROVEEDOR": "edge", "TTS_VOZ": voz, "VOZ_ANUNCIOS": anuncios, "VOZ_RITMO": str(ritmo), "VOZ_TONO": str(tono)})
     config.VOZ_RITMO, config.VOZ_TONO = ritmo, tono
     return {"ok": True}
 
 
 @api.get("/api/voz/muestra", dependencies=[Depends(control)])
-async def voz_muestra(voz: str, app: Orquestador = Depends(ap)):
+async def voz_muestra(voz: str, anuncio: bool = False, app: Orquestador = Depends(ap)):
     """Se oye en el panel, no sale al aire."""
     import io
     import soundfile
-    from .audio.tts import MUESTRA
+    from .audio.tts import MUESTRA, MUESTRA_ANUNCIO
     try:
-        x = await app.voz.sintetizar(MUESTRA, "euforia", _voz_ok(voz))
+        x = await app.voz.sintetizar(*((MUESTRA_ANUNCIO, "normal") if anuncio else (MUESTRA, "euforia")), _voz_ok(voz))
     except RuntimeError as e:
         raise HTTPException(503, "Esa voz no respondió. Pruebe otra o revise el internet") from e
     b = io.BytesIO()

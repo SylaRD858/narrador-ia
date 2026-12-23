@@ -8,6 +8,7 @@ import time
 from dataclasses import dataclass, field
 
 from ..db import Base
+from .. import config
 from .verificador import para_voz
 
 log = logging.getLogger("turnos")
@@ -71,7 +72,8 @@ class Turnos:
             if self.actual and self.actual.tipo in ("conteo", "relleno", "turno", "comentario"):
                 self.callar()       # ¡jonrón! nadie termina el cuento primero
         if self.voz and self.motor and self.motor.suena(item.canal):   # sintetizar ya, para salir sin espera
-            item.audio = asyncio.create_task(self.voz.sintetizar(para_voz(item.texto), item.emocion))
+            otra = [config.VOZ_ANUNCIOS] if item.tipo == "comercial" and config.VOZ_ANUNCIOS != "igual" else []
+            item.audio = asyncio.create_task(self.voz.sintetizar(para_voz(item.texto), item.emocion, *otra))
         (self.cola if item.canal == AIRE else self.cola_intercom).append(item)
         self._avisar()
         return item
