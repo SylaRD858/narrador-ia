@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ligas y resultados</title>
+<style>
+  :root { --fondo: #f3f5f8; --papel: #fff; --tinta: #14202e; --suave: #586677; --linea: #dbe1e8; --azul: #17499a; --rojo: #c0281f; --num: Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", Arial, sans-serif; }
+  @media (prefers-color-scheme: dark) { :root { --fondo: #0f151d; --papel: #18212c; --tinta: #e9eef4; --suave: #9aa8b8; --linea: #2b3746; --azul: #8bb4ff; --rojo: #ff7a6e; } }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--fondo); color: var(--tinta); font: 16px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  a { color: var(--azul); text-decoration: none; } a:hover { text-decoration: underline; }
+  :focus-visible { outline: 3px solid var(--azul); outline-offset: 2px; }
+  header { background: var(--papel); border-bottom: 1px solid var(--linea); }
+  header div, main { max-width: 1060px; margin: 0 auto; padding: 16px 20px; }
+  header a { font: 700 22px var(--num); color: var(--tinta); }
+  main { padding-block: 24px 64px; display: grid; gap: 32px; }
+  h1 { font: 700 34px/1.15 var(--num); text-wrap: balance; } h2 { font: 700 21px var(--num); margin-bottom: 10px; }
+  .suave { color: var(--suave); }
+  .papel { background: var(--papel); border: 1px solid var(--linea); border-radius: 8px; overflow: hidden; }
+  .rueda { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th { text-align: left; font-weight: 600; font-size: 14px; color: var(--suave); } th, td { padding: 9px 14px; border-top: 1px solid var(--linea); white-space: nowrap; }
+  tr:first-child th { border-top: 0; } .n { text-align: right; }
+  .punto { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 8px; }
+  .juego { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; padding: 13px 16px; color: inherit; border-top: 1px solid var(--linea); }
+  .juego:first-child { border-top: 0; } .juego:hover { text-decoration: none; background: color-mix(in srgb, var(--azul) 6%, transparent); }
+  .juego b { font: 700 19px var(--num); text-align: right; } .juego small { grid-column: 1 / -1; color: var(--suave); }
+  .pierde { color: var(--suave); }
+  .vivo { background: #10161e; color: #f4f6f8; border-radius: 10px; padding: 22px 24px; display: grid; gap: 14px; }
+  .vivo a { color: inherit; } .vivo .eq { display: flex; justify-content: space-between; align-items: center; font: 700 clamp(22px, 5vw, 34px)/1.1 var(--num); }
+  .vivo .eq span:last-child { font-size: 1.35em; } .vivo .pie { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; color: #b9c4d0; }
+  .diamante { width: 60px; height: 44px; } .diamante rect { fill: #334153; } .diamante rect.ocupada { fill: #f3c33c; }
+  .logo { object-fit: contain; vertical-align: middle; margin-right: 9px; } .cara { border-radius: 50%; object-fit: cover; } .grande { width: 112px; height: 112px; margin-bottom: 12px; }
+  .dia { font-size: 14px; font-weight: 600; padding: 12px 16px 4px; border-top: 1px solid var(--linea); } .dia::first-letter { text-transform: uppercase; } .dia:first-child { border-top: 0; }
+  .cita { display: grid; grid-template-columns: 96px 1fr; gap: 12px; padding: 8px 16px 10px; color: inherit; } .cita small { display: block; }
+  footer { text-align: center; padding: 0 20px 32px; font-size: 14px; }
+  .marca { color: #ff8a7f; font-weight: 600; }
+  .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; } @media (max-width: 760px) { .dos { grid-template-columns: minmax(0, 1fr); } }
+  .linea { list-style: none; padding: 0; } .linea li { display: grid; grid-template-columns: 16px 1fr; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--linea); } .linea li:first-child { border: 0; }
+  .linea i { width: 12px; height: 12px; border-radius: 3px; margin-top: 7px; }
+  form { display: flex; gap: 8px; } input { flex: 1; min-width: 0; font: inherit; padding: 9px 12px; border: 1px solid var(--linea); border-radius: 6px; background: var(--papel); color: inherit; }
+  button { font: 600 16px inherit; font-family: inherit; padding: 9px 18px; border: 0; border-radius: 6px; background: var(--azul); color: var(--papel); cursor: pointer; }
+  .regla { padding: 14px 16px; border-top: 1px solid var(--linea); } .vacio { padding: 18px 16px; color: var(--suave); }
+</style>
+</head>
+<body>
+<header><div><a href="#/">Ligas y resultados</a></div></header>
+<main id="v"></main>
+<footer><a href="/control">Entrar al panel</a></footer>
+<script type="module">
+  import { h, $, pinta, api, enlace, deporteDe, hora, dia, fecha, periodo, esBate, diamante } from "/web/comun.js";
+  const v = $("#v"); let vivo = null, ruta = [];
+  const vacio = (t) => h`<p class="vacio">${t}</p>`;
+  const logo = (u, c, n = 24) => u ? h`<img class="logo" src="${u}" alt="" width="${n}" height="${n}">` : h`<span class="punto" style="background:${c}"></span>`;
+  const agenda = (js) => { const g = {}; js.forEach((j) => (g[j.fecha] ||= []).push(j)); return h`${Object.entries(g).map(([f, l]) => h`<h3 class="dia">${dia(f)}, ${fecha(f)}</h3>${l.map((j) => h`<a class="cita" href="#/juego/${j.id}"><span class="suave">${hora(j.hora) || "Hora por confirmar"}</span><span>${logo(j.visitante_logo, j.visitante_color)}${j.visitante} en ${logo(j.local_logo, j.local_color)}${j.local}${j.estadio ? h`<small class="suave">${j.estadio}</small>` : ""}</span></a>`)}`)}`; };
+  const punto = (c) => h`<span class="punto" style="background:${c}"></span>`;
+  const filaJuego = (j) => { const f = j.estado === "final", g = j.puntos_v > j.puntos_l; return h`<a class="juego" href="#/juego/${j.id}">
+      <span class="${f && !g ? "pierde" : ""}">${logo(j.visitante_logo, j.visitante_color)}${j.visitante}</span><b>${j.estado === "programado" ? "" : j.puntos_v}</b>
+      <span class="${f && g ? "pierde" : ""}">${logo(j.local_logo, j.local_color)}${j.local}</span><b>${j.estado === "programado" ? "" : j.puntos_l}</b>
+      <small>${{ final: "Final", programado: "Programado", en_vivo: "En vivo", suspendido: "Suspendido" }[j.estado]}, ${fecha(j.fecha)}${j.estadio ? ", " + j.estadio : ""}</small></a>`; };
+  const panelVivo = (d) => { if (!d || d.estado_juego !== "en_vivo") return ""; const e = d.estado; return h`<section class="vivo" aria-live="polite"><div class="marca">En vivo, ${d.liga}</div>
+      ${["v", "l"].map((l) => h`<div class="eq"><span>${logo(d[l].logo, d[l].color, 40)}${d[l].nombre}</span><span>${e.puntos[l]}</span></div>`)}
+      <div class="pie">${esBate(d.deporte) ? diamante(e.bases) : ""}<span>${d.situacion}</span>${d.bateador ? h`<span>Al bate: ${d.bateador.nombre}</span>` : ""}<a href="#/juego/${d.id}">Ver jugadas</a></div></section>`; };
+
+  const vistas = {
+    async ""() { const d = await api("publico/inicio"); return h`<div id="vivo">${panelVivo(vivo)}</div>
+      <section><h2>Ligas</h2><div class="papel">${d.ligas.length ? d.ligas.map((l) => h`<a class="juego" href="#/liga/${l.id}"><span>${l.logo_url ? logo(l.logo_url, "", 32) : ""}${l.nombre}</span><span class="suave">${l.equipos} equipos</span><small>${deporteDe(l)}${l.pais ? ", " + l.pais : ""}</small></a>`) : vacio("Todavía no hay ligas registradas.")}</div></section>
+      ${d.proximos.length ? h`<section><h2>Próximos juegos</h2><div class="papel">${agenda(d.proximos)}</div></section>` : ""}
+      <section><h2>Resultados</h2><div class="papel">${d.juegos.length ? d.juegos.map(filaJuego) : vacio("Todavía no hay resultados.")}</div></section>`; },
+    async liga(id) { const d = await api("publico/liga/" + id); return h`<div><h1>${d.logo_url ? logo(d.logo_url, "", 64) : ""}${d.nombre}</h1><p class="suave">${deporteDe(d)}${d.pais ? ", " + d.pais : ""}</p></div>
+      <section><h2>Posiciones</h2><div class="papel rueda"><table><tr><th>Equipo</th><th class="n">Ganados</th><th class="n">Perdidos</th><th class="n">Diferencia</th></tr>${d.tabla.map((e) => h`<tr><td>${logo(e.logo_url, e.color)}<a href="#/equipo/${e.id}">${e.nombre}</a></td><td class="n">${e.g}</td><td class="n">${e.p}</td><td class="n">${e.dif > 0 ? "+" : ""}${e.dif}</td></tr>`)}</table></div></section>
+      <div class="dos"><section><h2>Calendario</h2><div class="papel">${d.proximos.length ? agenda(d.proximos) : vacio("Sin juegos programados.")}</div><h2 style="margin-top:28px">Resultados</h2><div class="papel">${d.juegos.length ? d.juegos.map(filaJuego) : vacio("Sin resultados todavía.")}</div></section>
+      <section><h2>Reglamento</h2>${d.reglamentos.length ? h`<form id="reglas" data-liga="${id}"><input name="q" placeholder="Ejemplo: lluvia, nocaut, artículo 4" aria-label="Buscar en el reglamento"><button>Buscar</button></form><div class="papel" id="hallado" style="margin-top:12px" hidden></div>` : h`<p class="suave">Esta liga no ha cargado su reglamento.</p>`}
+      <h2 style="margin-top:28px">Personal</h2><div class="papel">${d.personal.length ? h`<table>${d.personal.map((p) => h`<tr><td>${p.nombre}</td><td class="suave">${p.rol.replace("_", " de ")}</td></tr>`)}</table>` : vacio("Sin personal registrado.")}</div></section></div>`; },
+    async equipo(id) { const d = await api("publico/equipo/" + id); return h`<div><h1>${logo(d.logo_url, d.color, 64)}${d.nombre}</h1><p class="suave"><a href="#/liga/${d.liga_id}">${d.liga}</a></p></div>
+      <div class="dos"><section><h2>Jugadores</h2><div class="papel rueda"><table>${d.roster.map((j) => h`<tr><td class="n">${j.numero}</td><td>${j.foto_url ? h`<img class="logo cara" src="${j.foto_url}" alt="" width="32" height="32">` : ""}<a href="#/jugador/${j.id}">${j.nombre}</a></td><td class="suave">${j.posicion}</td></tr>`)}</table>${d.roster.length ? "" : vacio("Sin jugadores activos.")}</div>
+      ${d.salidas.length ? h`<h2 style="margin-top:28px">Pasaron por aquí</h2><div class="papel"><table>${d.salidas.map((j) => h`<tr><td><a href="#/jugador/${j.id}">${j.nombre}</a></td><td class="suave">${fecha(j.fecha_alta)} a ${fecha(j.fecha_baja)}</td></tr>`)}</table></div>` : ""}</section>
+      <section><h2>Próximos juegos</h2><div class="papel">${d.proximos.length ? agenda(d.proximos) : vacio("Sin juegos programados.")}</div><h2 style="margin-top:28px">Resultados</h2><div class="papel">${d.juegos.length ? d.juegos.map(filaJuego) : vacio("Sin resultados todavía.")}</div></section></div>`; },
+    async jugador(id) { const d = await api("publico/jugador/" + id); const bate = d.estadisticas.some((s) => s.vb); const cols = bate ? [["avg", "Promedio"], ["vb", "Turnos"], ["h", "Hits"], ["hr", "Jonrones"], ["ci", "Impulsadas"]] : [["pts", "Puntos"]];
+      return h`<div>${d.foto_url ? h`<img class="cara grande" src="${d.foto_url}" alt="">` : ""}<h1>${d.nombre}</h1><p class="suave">${[d.apodo && `“${d.apodo}”`, d.posicion].filter(Boolean).join(", ")}</p></div>
+      <section><h2>Historial de equipos</h2><ul class="papel linea">${d.historial.map((x) => h`<li><i style="background:${x.color}"></i><div><a href="#/equipo/${x.equipo_id}">${x.equipo}</a>${x.numero ? ` #${x.numero}` : ""}<br><span class="suave">${x.liga}${x.temporada ? ", " + x.temporada : ""}. ${fecha(x.fecha_alta)} a ${x.fecha_baja ? fecha(x.fecha_baja) : "hoy"}</span></div></li>`)}</ul></section>
+      <section><h2>Estadísticas por equipo</h2><div class="papel rueda">${d.estadisticas.length ? h`<table><tr><th>Temporada</th><th>Equipo</th>${cols.map((c) => h`<th class="n">${c[1]}</th>`)}</tr>${d.estadisticas.map((s) => h`<tr><td>${s.temporada}</td><td>${s.equipo}</td>${cols.map((c) => h`<td class="n">${s[c[0]] ?? 0}</td>`)}</tr>`)}</table>` : vacio("Sin números registrados.")}</div></section>`; },
+    async juego(id) { const d = await api("publico/juego/" + id), m = d.marcador, bate = esBate(d.deporte), lin = m.linea; return h`<div><h1>${d.visitante} en ${d.local}</h1><p class="suave"><a href="#/liga/${d.liga_id}">${d.liga}</a>, ${fecha(d.fecha)}${d.hora ? ", " + hora(d.hora) : ""}${d.estadio ? ", " + d.estadio : ""}. ${d.estado === "final" ? "Final" : d.estado === "en_vivo" ? "En vivo " + periodo(d.deporte, m) : ""}</p></div>
+      <section class="papel rueda"><table><tr><th></th>${lin ? Array.from({ length: Math.max(lin.v.length, lin.l.length) }, (_, i) => h`<th class="n">${i + 1}</th>`) : ""}<th class="n">${bate ? "C" : "Total"}</th>${bate ? h`<th class="n">H</th><th class="n">E</th>` : ""}</tr>
+      ${["v", "l"].map((l) => h`<tr><td>${punto(d[l === "v" ? "visitante_color" : "local_color"])}<a href="#/equipo/${d[l === "v" ? "visitante_id" : "local_id"]}">${d[l === "v" ? "visitante" : "local"]}</a></td>${lin ? Array.from({ length: Math.max(lin.v.length, lin.l.length) }, (_, i) => h`<td class="n">${lin[l][i] ?? ""}</td>`) : ""}<td class="n"><b>${l === "v" ? d.puntos_v : d.puntos_l}</b></td>${bate ? h`<td class="n">${m.hits?.[l] ?? 0}</td><td class="n">${m.errores?.[l] ?? 0}</td>` : ""}</tr>`)}</table></section>
+      <div class="dos"><section><h2>Jugadas</h2><div class="papel">${d.jugadas.length ? h`<table>${[...d.jugadas].reverse().map((x) => h`<tr><td class="suave">${periodo(d.deporte, x)}</td><td>${x.nombre}${x.jugador ? " de " + x.jugador : ""}</td><td class="n">${x.puntos ? "+" + x.puntos : ""}</td></tr>`)}</table>` : vacio("Aún no hay jugadas.")}</div></section>
+      <section><h2>Actuación individual</h2><div class="papel rueda"><table><tr><th>Jugador</th>${bate ? h`<th class="n">VB</th><th class="n">H</th><th class="n">CI</th>` : h`<th class="n">Puntos</th>`}</tr>${d.box.filter((b) => b.orden || b.pts).map((b) => h`<tr><td>${punto(d[b.lado === "v" ? "visitante_color" : "local_color"])}<a href="#/jugador/${b.id}">${b.nombre}</a></td>${bate ? h`<td class="n">${b.vb ?? 0}</td><td class="n">${b.h ?? 0}</td><td class="n">${b.ci ?? 0}</td>` : h`<td class="n">${b.pts ?? 0}</td>`}</tr>`)}</table></div>
+      ${d.personal.length ? h`<h2 style="margin-top:28px">Oficiales</h2><div class="papel"><table>${d.personal.map((p) => h`<tr><td>${p.nombre}</td><td class="suave">${p.rol}, ${p.funcion}</td></tr>`)}</table></div>` : ""}
+      ${d.apuntes.length ? h`<h2 style="margin-top:28px">Apuntes</h2><div class="papel">${d.apuntes.map((a) => h`<p class="regla">${a.texto}</p>`)}</div>` : ""}</section></div>`; },
+  };
+
+  async function ir(callado) {
+    ruta = location.hash.replace(/^#\/?/, "").split("/");
+    try { pinta(v, await (vistas[ruta[0]] || vistas[""])(+ruta[1])); } catch (e) { if (!callado) pinta(v, h`<p>${e.message}</p>`); }
+    if (!callado) scrollTo(0, 0);
+  }
+  addEventListener("hashchange", () => ir());
+  v.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const r = await api(`publico/liga/${e.target.dataset.liga}/reglas?q=${encodeURIComponent(e.target.q.value)}`), c = $("#hallado");
+    c.hidden = false;
+    pinta(c, r.length ? r.map((t) => h`<div class="regla"><b>${[t.articulo, t.titulo].filter(Boolean).join(". ") || t.reglamento}</b><p>${t.texto}</p><span class="suave">${t.reglamento}${t.pagina ? ", página " + t.pagina : ""}</span></div>`) : vacio("No hay nada sobre eso en el reglamento cargado."));
+  });
+  ir();
+  enlace("/ws/publico", (t, d) => {
+    if (t !== "juego") return;
+    const cambio = JSON.stringify(d) !== JSON.stringify(vivo); vivo = d;
+    if (!ruta[0]) pinta($("#vivo"), panelVivo(vivo)); else if (cambio && ruta[0] === "juego" && d?.id === +ruta[1]) ir(true);
+  });
+</script>
+</body>
+</html>

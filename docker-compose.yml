@@ -1,0 +1,13 @@
+# Página pública en su servidor:  ESPEJO_CLAVE=una-clave-larga docker compose up -d --build
+services:
+  web:
+    build: .
+    restart: unless-stopped
+    environment:
+      ESPEJO_CLAVE: ${ESPEJO_CLAVE:?defina ESPEJO_CLAVE}
+    ports:
+      - "127.0.0.1:8787:8787"   # ponga delante su proxy con HTTPS (Caddy, Nginx o Cloudflare Tunnel)
+    volumes:
+      - datos:/datos
+volumes:
+  datos:

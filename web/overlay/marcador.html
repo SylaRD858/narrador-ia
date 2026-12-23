@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Marcador</title>
+<!-- Fuente de navegador en OBS: 1920x1080, fondo transparente. ?pos=arriba|abajo  ?lado=izq|der  ?escala=1.2 -->
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { background: transparent; overflow: hidden; height: 100%; }
+  body { font-family: Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", Arial, sans-serif; font-stretch: 85%; color: #f4f6f8; padding: 48px; display: flex; }
+  body.abajo { align-items: flex-end; } body.der { justify-content: flex-end; }
+  #m { display: inline-flex; background: #10161e; border-radius: 8px; overflow: hidden; height: max-content; transform-origin: top left; opacity: 0; transition: opacity .3s; box-shadow: 0 6px 24px rgb(0 0 0 / .35); }
+  .abajo #m { transform-origin: bottom left; } .der #m { transform-origin: top right; } .abajo.der #m { transform-origin: bottom right; }
+  #m.on { opacity: 1; }
+  .equipos { display: grid; }
+  .eq { display: grid; grid-template-columns: auto 76px; height: 52px; align-items: stretch; font-size: 34px; font-weight: 700; }
+  .eq img { width: 38px; height: 38px; object-fit: contain; margin-right: 10px; }
+  .eq b { min-width: 118px; padding-right: 14px; display: flex; align-items: center; padding-left: 16px; letter-spacing: .02em; }
+  .eq i { font-style: normal; display: grid; place-items: center; font-size: 38px; font-variant-numeric: tabular-nums; background: #1b2430; }
+  .eq i.nuevo { animation: golpe 1.6s; }
+  @keyframes golpe { 0%, 60% { background: #f3c33c; color: #10161e; } }
+  .caja { display: grid; place-items: center; padding: 0 16px; }
+  .per { font-size: 32px; font-weight: 700; min-width: 74px; }
+  .diamante { width: 92px; height: 68px; }
+  .diamante rect { fill: #2c3847; } .diamante rect.ocupada { fill: #f3c33c; }
+  .conteo { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; gap: 8px; align-content: center; border-left: 2px solid #1b2430; }
+  .outs { display: flex; gap: 7px; } .outs span { width: 14px; height: 14px; border-radius: 50%; background: #2c3847; } .outs .si { background: #f3c33c; }
+  .bat { position: absolute; }
+  .pie { font-size: 22px; background: #1b2430; padding: 7px 16px; }
+  .col { display: flex; flex-direction: column; border-radius: 8px; overflow: hidden; background: #10161e; }
+  .fila { display: flex; }
+</style>
+</head>
+<body>
+<div id="m"></div>
+<script type="module">
+  import { h, pinta, enlace, esBate, periodo, tinta, diamante, $ } from "/web/comun.js";
+  const q = new URLSearchParams(location.search), m = $("#m");
+  document.body.classList.toggle("abajo", q.get("pos") === "abajo");
+  document.body.classList.toggle("der", q.get("lado") === "der");
+  if (+q.get("escala")) m.style.transform = `scale(${+q.get("escala")})`;
+  let previo;
+  enlace("/ws/publico", (t, d) => {
+    if (t !== "juego") return;
+    m.classList.toggle("on", !!d && d.estado_juego !== "programado");
+    if (!d) return;
+    const e = d.estado, bate = esBate(d.deporte), subio = (l) => previo && previo.id === d.id && e.puntos[l] > previo.p[l] ? "nuevo" : "";
+    pinta(m, h`<div class="col"><div class="fila"><div class="equipos">${["v", "l"].map((l) => h`<div class="eq"><b style="background:${d[l].color};color:${tinta(d[l].color)}">${d[l].logo ? h`<img src="${d[l].logo}" alt="">` : ""}${d[l].abr}</b><i class="${subio(l)}">${e.puntos[l]}</i></div>`)}</div>
+      <div class="caja per">${d.estado_juego === "final" ? "FINAL" : periodo(d.deporte, e)}</div>
+      ${bate && d.estado_juego !== "final" ? h`<div class="caja">${diamante(e.bases)}</div><div class="caja conteo"><span>${e.bolas}-${e.strikes}</span><div class="outs">${[0, 1].map((i) => h`<span class="${e.outs > i ? "si" : ""}"></span>`)}</div></div>` : ""}</div>
+      ${bate && d.bateador && d.estado_juego !== "final" ? h`<div class="pie">Al bate: ${d.bateador.numero ? "#" + d.bateador.numero + " " : ""}${d.bateador.nombre}</div>` : ""}</div>`);
+    previo = { id: d.id, p: { ...e.puntos } };
+  });
+</script>
+</body>
+</html>

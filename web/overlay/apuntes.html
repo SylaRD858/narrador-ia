@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Apuntes</title>
+<!-- Tercio inferior. Solo muestra el apunte que el director puso AL AIRE. -->
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { background: transparent; overflow: hidden; height: 100%; }
+  body { font-family: Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", Arial, sans-serif; font-stretch: 88%; display: flex; align-items: flex-end; padding: 0 96px 84px; }
+  #a { max-width: 1300px; background: #10161e; color: #f4f6f8; border-radius: 8px; padding: 22px 34px 24px; opacity: 0; transform: translateY(24px); transition: .35s ease-out; box-shadow: 0 6px 24px rgb(0 0 0 / .35); }
+  #a.on { opacity: 1; transform: none; }
+  p { font-size: 26px; color: #f3c33c; margin-bottom: 4px; } h1 { font-size: 46px; line-height: 1.15; font-weight: 700; text-wrap: balance; }
+  @media (prefers-reduced-motion: reduce) { #a { transition: none; } }
+</style>
+</head>
+<body>
+<div id="a"></div>
+<script type="module">
+  import { h, pinta, enlace, $ } from "/web/comun.js";
+  const a = $("#a"); let id = null;
+  enlace("/ws/publico", (t, d) => {
+    if (t !== "juego") return;
+    const n = d?.apunte;
+    if ((n?.id ?? null) === id) return;
+    id = n?.id ?? null;
+    a.classList.remove("on");
+    if (n) setTimeout(() => { pinta(a, h`${n.titulo && !/^\d\d:\d\d$/.test(n.titulo) ? h`<p>${n.titulo}</p>` : ""}<h1>${n.texto}</h1>`); a.classList.add("on"); }, 350);
+  });
+</script>
+</body>
+</html>

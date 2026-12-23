@@ -1,0 +1,11 @@
+# PC de transmisión: audio, voz, OBS y ojo virtual
+-r requirements.txt
+numpy>=2
+sounddevice>=0.5
+soundfile>=0.12
+soxr>=0.5
+webrtcvad-wheels>=2.0.14
+edge-tts>=7
+websockets>=15
+opencv-python-headless>=4.10
+mss>=9
