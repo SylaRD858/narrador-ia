@@ -85,7 +85,9 @@ def asistente() -> None:
         print("   Probando la IA...", asyncio.run(_probar_ia()))
 
     # 2. Voz
-    voz = _elegir("2) ¿Qué voz usa?", [("es-DO-EmilioNeural", "Emilio, dominicano"), ("es-DO-RamonaNeural", "Ramona, dominicana")])
+    voz = _elegir("2) ¿Qué voz usa?", [("en-US-AndrewMultilingualNeural", "Andrew, la más natural (hombre)"), ("en-US-AvaMultilingualNeural", "Ava, la más natural (mujer)"),
+                                          ("es-DO-EmilioNeural", "Emilio, acento dominicano"), ("es-DO-RamonaNeural", "Ramona, acento dominicano")])
+    print("   Puede oírlas y cambiarla luego en el panel, sección Voz.")
     guardar_env({"TTS_PROVEEDOR": "edge", "TTS_VOZ": voz})
 
     # 3. OBS

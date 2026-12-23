@@ -159,3 +159,37 @@ def test_en_comercial_solo_sale_el_comercial(app):
     assert not t.puede(Item("x", "jugada")) and t.puede(Item("x", "comercial"))
     t.papel_aire = "juego"; t.modo = "humano"
     assert not t.puede(Item("x", "relleno")) and t.puede(Item("x", "directo"))
+
+
+def test_voz_por_frases_y_cabina():
+    from narrador.audio import tts
+    assert tts.frases("¡Se va, se va... y se fue! ¡Jonrón de Luis Mateo! Van 3 a 2.") == ["¡Se va, se va... y se fue!", "¡Jonrón de Luis Mateo! Van 3 a 2."]
+    x = voz(1, 0.5)
+    y = tts.cabina(x)
+    assert len(y) == len(x) and np.max(np.abs(y)) <= 0.701 and np.isfinite(y).all()
+    unido = tts._unir([x, x], ["¡Hola!", "Fin."])
+    assert len(unido) == 2 * len(x) + int(FS * 0.13)
+
+
+def test_pedidos_al_servicio_de_voz(tmp_path, monkeypatch):
+    """Cada frase pide su propio ritmo y tono, y la muestra no cambia la voz en uso."""
+    import io
+    import edge_tts
+    import soundfile
+    from narrador import config
+    from narrador.audio.tts import Voz
+    pedidos = []
+
+    class Falso:
+        def __init__(self, texto, v, rate, pitch):
+            pedidos.append((texto, v, rate, pitch))
+        async def stream(self):
+            b = io.BytesIO()
+            soundfile.write(b, voz(0.5)[::2], 24000, format="WAV")
+            yield {"type": "audio", "data": b.getvalue()}
+    monkeypatch.setattr(edge_tts, "Communicate", Falso)
+    monkeypatch.setattr(config, "TTS_PROVEEDOR", "edge")
+    antes = config.TTS_VOZ
+    x = asyncio.run(Voz(tmp_path).sintetizar("¡Muy buenas, mi gente querida! Vamos con la quinta entrada del juego.", "euforia", "en-US-AndrewMultilingualNeural"))
+    assert len(pedidos) == 2 and {p[1] for p in pedidos} == {"en-US-AndrewMultilingualNeural"} and pedidos[0][2:] != pedidos[1][2:]
+    assert all(p[2][0] in "+-" and p[3].endswith("Hz") for p in pedidos) and 0.9 * FS < len(x) < 1.3 * FS and config.TTS_VOZ == antes

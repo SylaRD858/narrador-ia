@@ -52,7 +52,9 @@ Agregue una zona *Número del marcador* por cada número y diga cuál es. Encier
 
 ## 5. Voz
 
-- **edge** (por defecto): voces dominicanas Emilio y Ramona, gratis. Usa un servicio de Microsoft por una vía no oficial: puede cambiar o cortarse, y conviene revisar sus condiciones antes de uso comercial.
+En el panel, sección **Voz**, puede oír todas las voces y ajustar ritmo y tono.
+
+- **edge** (por defecto): voces multilingües (Andrew, Brian, Ava, Emma), que suenan más naturales, y dominicanas (Emilio, Ramona). Gratis. Usa un servicio de Microsoft por una vía no oficial: puede cambiar o cortarse, y conviene revisar sus condiciones antes de uso comercial.
 - **piper** (respaldo local): baje una voz en español (`.onnx` y `.onnx.json`) y ponga la ruta en `PIPER_MODELO` del archivo `.env`. Entra sola si falla la otra. Hágalo antes de su primera transmisión de verdad.
 
 La primera vez que use la transcripción se descarga el modelo. Hágalo con internet, antes del juego.

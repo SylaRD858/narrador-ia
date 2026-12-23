@@ -965,6 +965,48 @@ async def audio_probar(bus: str = Body(), voz: bool = Body(False), app: Orquesta
     return {"ok": True}
 
 
+@api.get("/api/voz", dependencies=[Depends(control)])
+async def voz_ver():
+    from .audio.tts import voces_disponibles
+    try:
+        voces = await voces_disponibles()
+    except Exception as e:
+        raise HTTPException(503, "No pude traer la lista de voces. Revise el internet") from e
+    return {"voces": voces, "actual": config.TTS_VOZ, "ritmo": config.VOZ_RITMO, "tono": config.VOZ_TONO}
+
+
+def _voz_ok(voz: str) -> str:
+    if not re.fullmatch(r"[a-zA-Z]{2,3}(-[A-Za-z0-9]+){1,3}Neural", voz):
+        raise ValueError("Voz no válida")
+    return voz
+
+
+@api.put("/api/voz", dependencies=[Depends(control)])
+def voz_guardar(voz: str = Body(), ritmo: int = Body(), tono: int = Body()):
+    from .asistente import guardar_env
+    if not (-20 <= ritmo <= 30 and -20 <= tono <= 20):
+        raise ValueError("Ritmo o tono fuera de rango")
+    config.TTS_PROVEEDOR, config.TTS_VOZ, config.VOZ_RITMO, config.VOZ_TONO = "edge", _voz_ok(voz), ritmo, tono
+    guardar_env({"TTS_PROVEEDOR": "edge", "TTS_VOZ": voz, "VOZ_RITMO": str(ritmo), "VOZ_TONO": str(tono)})
+    config.VOZ_RITMO, config.VOZ_TONO = ritmo, tono
+    return {"ok": True}
+
+
+@api.get("/api/voz/muestra", dependencies=[Depends(control)])
+async def voz_muestra(voz: str, app: Orquestador = Depends(ap)):
+    """Se oye en el panel, no sale al aire."""
+    import io
+    import soundfile
+    from .audio.tts import MUESTRA
+    try:
+        x = await app.voz.sintetizar(MUESTRA, "euforia", _voz_ok(voz))
+    except RuntimeError as e:
+        raise HTTPException(503, "Esa voz no respondió. Pruebe otra o revise el internet") from e
+    b = io.BytesIO()
+    soundfile.write(b, x, 48000, format="WAV", subtype="PCM_16")
+    return Response(b.getvalue(), media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
+
 # ───────────── ojo virtual y OBS ─────────────
 @api.get("/api/ojo", dependencies=[Depends(control)])
 async def ojo_ver(app: Orquestador = Depends(ap)):

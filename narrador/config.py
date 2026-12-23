@@ -39,6 +39,8 @@ VISION_MAX_DIA = int(env("VISION_MAX_DIA", "300"))
 
 TTS_PROVEEDOR = env("TTS_PROVEEDOR", "edge")         # edge | piper | tono
 TTS_VOZ = env("TTS_VOZ", "es-DO-EmilioNeural")
+VOZ_RITMO = int(env("VOZ_RITMO", "4"))               # % más rápido (+) o más lento (-)
+VOZ_TONO = int(env("VOZ_TONO", "0"))                 # Hz más agudo (+) o más grave (-)
 PIPER_MODELO = env("PIPER_MODELO")
 STT_MODELO = env("STT_MODELO", "small")
 STT_EQUIPO = env("STT_EQUIPO", "cpu")                # cpu | cuda

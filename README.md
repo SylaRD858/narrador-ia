@@ -98,7 +98,7 @@ narrador-ia/
 │  ├─ publico/           ligas, equipos, jugadores, juegos, reglamento
 │  ├─ control/           panel del director
 │  └─ overlay/           marcador y apuntes para OBS
-├─ tests/                70 pruebas
+├─ tests/                72 pruebas
 └─ docs/                 ARQUITECTURA · INSTALACION · PLAN
 ```
 

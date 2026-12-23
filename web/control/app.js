@@ -1,5 +1,6 @@
 import { h, $, $$, pinta, api, enlace, esBate, diamante } from "/web/comun.js";
 import { vistaAudio } from "./audio.js";
+import { vistaVoz } from "./voz.js";
 import { vistaOjo } from "./ojo.js";
 import { vistaDatos, vistaReglas } from "./datos.js";
 import { vistaCalendario } from "./calendario.js";
@@ -85,7 +86,7 @@ function vistaAjustes(caja) {
 }
 
 /* ───────── armazón ───────── */
-let SECCIONES = { vivo: ["En vivo", vistaVivo], datos: ["Ligas y juegos", vistaDatos], calendario: ["Calendario", vistaCalendario], reglas: ["Reglamentos", vistaReglas], audio: ["Audio", vistaAudio], ojo: ["Ojo y OBS", vistaOjo], ajustes: ["Ajustes", vistaAjustes] };
+let SECCIONES = { vivo: ["En vivo", vistaVivo], datos: ["Ligas y juegos", vistaDatos], calendario: ["Calendario", vistaCalendario], reglas: ["Reglamentos", vistaReglas], voz: ["Voz", vistaVoz], audio: ["Audio", vistaAudio], ojo: ["Ojo y OBS", vistaOjo], ajustes: ["Ajustes", vistaAjustes] };
 const WEB = { datos: SECCIONES.datos, calendario: SECCIONES.calendario, reglas: SECCIONES.reglas, usuarios: ["Usuarios", vistaUsuarios], cuenta: ["Mi cuenta", vistaCuenta] };
 const OCULTAS = { asistente: vistaAsistente };
 export function ir(s) { seccion = s; $("#vista").innerHTML = ""; $("#vista")._html = null; barra(); (OCULTAS[s] || SECCIONES[s][1])($("#vista"), true); }
