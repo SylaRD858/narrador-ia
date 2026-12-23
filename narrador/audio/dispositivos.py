@@ -24,7 +24,7 @@ def _sd():
 
 def es_cable(nombre: str) -> bool:
     n = nombre.lower()
-    return any(c in n for c in CABLES)
+    return n == "obs:directo" or any(c in n for c in CABLES)
 
 
 def listar() -> list[dict]:
@@ -75,12 +75,10 @@ def validar_perfil(p: dict) -> list[str]:
 def sugerir() -> dict:
     """Perfil inicial razonable para el asistente."""
     ds = listar()
-    cables = [d for d in ds if d["salidas"] and d["cable"]]
     fisicas = [d for d in ds if d["salidas"] and not d["cable"]]
     mics = [d for d in ds if d["entradas"] and not d["cable"] and "cable output" not in d["nombre"].lower()]
-    cable = next((d for d in cables if "16ch" not in d["nombre"].lower()), None)
     audif = next((d for d in fisicas if any(x in d["nombre"].lower() for x in ("head", "aud", "auric"))), fisicas[0] if fisicas else None)
-    return {"aire_salida": cable and cable["clave"], "intercom_salida": audif and audif["clave"],
+    return {"aire_salida": "obs:directo", "intercom_salida": audif and audif["clave"],
             "director_entrada": mics[0]["clave"] if mics else None,
             "humano_entrada": mics[1]["clave"] if len(mics) > 1 else None, "retorno_invitado_salida": None}
 

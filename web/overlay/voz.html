@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Voz del narrador</title>
+<!-- Fuente de navegador en OBS con "Controlar audio mediante OBS" activado. Es invisible: solo trae la voz de AIRE. -->
+<style>html, body { background: transparent; margin: 0; overflow: hidden; }</style>
+</head>
+<body>
+<script>
+  const CODIGO = `
+    const META = 2880, MAX = 9600, TAM = 48000;          // 60 ms de colchón, 200 ms de tope, 1 s de anillo
+    registerProcessor("voz", class extends AudioWorkletProcessor {
+      constructor() {
+        super(); this.a = new Float32Array(TAM); this.w = 0; this.r = 0; this.n = 0; this.listo = false; this.p = 0; this.c = 0;
+        this.port.onmessage = (e) => {
+          const x = new Int16Array(e.data);
+          for (let i = 0; i < x.length; i++) { this.a[this.w] = x[i] / 32768; this.w = (this.w + 1) % TAM; }
+          this.n += x.length;
+          if (this.n > MAX) { const q = this.n - META; this.r = (this.r + q) % TAM; this.n -= q; }   // nunca acumula retardo
+          if (this.n >= META) this.listo = true;
+        };
+      }
+      process(_, s) {
+        const o = s[0][0], hay = this.listo && this.n >= o.length;
+        if (!hay) this.listo = false;
+        for (let i = 0; i < o.length; i++) {
+          let v = 0;
+          if (hay) { v = this.a[this.r]; this.r = (this.r + 1) % TAM; this.n--; }
+          o[i] = v; const m = Math.abs(v); if (m > this.p) this.p = m;
+        }
+        for (let k = 1; k < s[0].length; k++) s[0][k].set(o);
+        if (++this.c % 38 === 0) { this.port.postMessage(this.p); this.p = 0; }
+        return true;
+      }
+    });`;
+  (async () => {
+    const ctx = new AudioContext({ sampleRate: 48000, latencyHint: "interactive" });
+    await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([CODIGO], { type: "text/javascript" })));
+    const nodo = new AudioWorkletNode(ctx, "voz", { outputChannelCount: [2] });
+    nodo.connect(ctx.destination);
+    nodo.port.onmessage = (e) => { window.nivel = e.data; };
+    const seguir = () => ctx.state !== "running" && ctx.resume();
+    seguir(); setInterval(seguir, 1000); addEventListener("pointerdown", seguir);
+    const abrir = () => {
+      const ws = new WebSocket(`ws://${location.host}/ws/voz`);
+      ws.binaryType = "arraybuffer";
+      ws.onmessage = (e) => nodo.port.postMessage(e.data, [e.data]);
+      ws.onclose = () => setTimeout(abrir, 1000);
+    };
+    abrir();
+  })();
+</script>
+</body>
+</html>

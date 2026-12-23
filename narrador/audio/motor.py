@@ -1,6 +1,6 @@
 """Motor de audio con cuatro buses que solo se tocan donde está escrito aquí.
 
-  BUS 1 AIRE      -> cable virtual -> OBS     : voz IA + (micrófono director SOLO con PTT "aire")
+  BUS 1 AIRE      -> fuente de navegador en OBS : voz IA + (micrófono director SOLO con PTT "aire")
   BUS 2 INTERCOM  -> audífonos director       : respuestas privadas + escucha del aire
   BUS 3 DIRECTOR  <- micrófono PTT            : órdenes privadas
   BUS 4 HUMANO    <- co-narrador / ambiente   : VAD, ducking y transcripción (OBS lo toma de su propia fuente)
@@ -23,6 +23,7 @@ log = logging.getLogger("audio")
 AIRE, INTERCOM, RETORNO = "aire", "intercom", "retorno"
 AJUSTES = {"ganancia_ia": 0.0, "ganancia_intercom": 0.0, "escucha_aire": -14.0, "ducking": -14.0,
            "margen_voz": 9.0, "eco": True, "picos_ambiente": 14.0}
+DIRECTO = "obs:directo"         # la voz entra a OBS por una fuente de navegador: sin cable ni controladores
 SILENCIO = np.zeros(BLOQUE, dtype=np.float32)
 
 
@@ -88,6 +89,42 @@ class Anillo:
 
     def vaciar(self):
         self._cola.clear()
+
+
+class FlujoDirecto:
+    """Hace de "dispositivo" para AIRE: marca el ritmo de 10 ms y reparte el audio a quien esté conectado (OBS)."""
+    nombre_bus = DIRECTO
+
+    def __init__(self, funcion):
+        self.oyentes: set = set()
+        self._fin = threading.Event()
+        self._hilo = threading.Thread(target=self._marcar, args=(funcion,), daemon=True)
+        self._hilo.start()
+
+    def _marcar(self, funcion):
+        proximo, par = time.perf_counter(), []
+        while not self._fin.is_set():
+            ahora = time.perf_counter()
+            if ahora - proximo > 0.25:          # la PC se pegó: no recuperar de golpe
+                proximo = ahora
+            while proximo <= ahora:
+                proximo += BLOQUE / FS
+                try:
+                    par.append(funcion())
+                except Exception:               # el audio no puede morir en plena transmisión
+                    log.exception("Error en la mezcla")
+                    par.append(SILENCIO)
+                if len(par) == 2:
+                    if self.oyentes:
+                        datos = (np.clip(np.concatenate(par), -1, 1) * 32767).astype("<i2").tobytes()
+                        for enviar in list(self.oyentes):
+                            enviar(datos)
+                    par = []
+            self._fin.wait(0.004)
+
+    def close(self):
+        self._fin.set()
+        self._hilo.join(1)
 
 
 class EntradaHumana:
@@ -224,7 +261,7 @@ class MotorAudio:
             if not perfil.get(clave):
                 continue
             try:
-                self._flujos.append(D.abrir(perfil[clave], sentido, funcion))
+                self._flujos.append(FlujoDirecto(funcion) if perfil[clave] == DIRECTO else D.abrir(perfil[clave], sentido, funcion))
             except Exception as e:
                 self.errores.append(f"{clave}: {e}")
                 log.error("No se pudo abrir %s: %s", clave, e)
@@ -242,8 +279,17 @@ class MotorAudio:
                 pass
         self._flujos = []
 
+    @property
+    def directo(self) -> FlujoDirecto | None:
+        return next((f for f in self._flujos if isinstance(f, FlujoDirecto)), None)
+
+    def suena(self, bus: str) -> bool:
+        """¿Ese bus tiene por dónde salir? Sin audífonos configurados, el intercom solo se lee en pantalla."""
+        return self.activo and (bus == AIRE or any(f.nombre_bus == self.perfil.get("intercom_salida") for f in self._flujos))
+
     def ver(self) -> dict:
-        return {"activo": self.activo, "errores": self.errores, "ptt": self.ptt, "humano": self.humano.hablando,
+        d = self.directo
+        return {"directo": len(d.oyentes) if d else None, "activo": self.activo, "errores": self.errores, "ptt": self.ptt, "humano": self.humano.hablando,
                 "niveles": {k: round(v, 1) for k, v in self.niveles.items()}}
 
 

@@ -34,7 +34,7 @@ function origen() {
 }
 function escenas() {
   const o = E.obs || D.obs, P = { juego: "Juego", comercial: "Comercial", grafico: "Gráficos o info", pausa: "Pausa" };
-  pinta($("#escenas"), !o.conectado ? h`<p class="suave">${o.error || "Conectando…"}. En OBS: Herramientas, Ajustes del servidor WebSocket, Activar.</p>` : h`<p class="suave chico" style="margin-bottom:8px">Diga qué ve el público en cada una. En comercial o pausa la IA calla y sigue vigilando la cámara general.</p><table>${o.escenas.map((e) => h`<tr><td>${e.nombre}${e.nombre === o.escena ? h` <span class="sale">al aire</span>` : ""}</td><td><select data-escena="${e.nombre}" aria-label="Papel de ${e.nombre}">${Object.entries(P).map(([k, n]) => h`<option value="${k}" ${k === e.papel ? "selected" : ""}>${n}</option>`)}</select></td></tr>`)}</table><div class="fila" style="margin-top:12px"><button id="b-graficos">Agregar marcador y apuntes a “${o.escena}”</button></div>`);
+  pinta($("#escenas"), !o.conectado ? h`<p class="suave">${o.error || "Conectando…"}. En OBS abra Herramientas, Ajustes del servidor WebSocket, y marque Activar. Con “Mostrar información de conexión” copie la contraseña y péguela aquí.</p><form id="f-obs" class="fila" style="margin-top:10px"><input type="password" name="clave" class="crece" autocomplete="off" required placeholder="Contraseña de OBS" aria-label="Contraseña de OBS"><button class="fuerte">Conectar</button></form>` : h`<p class="suave chico" style="margin-bottom:8px">Diga qué ve el público en cada una. En comercial o pausa la IA calla y sigue vigilando la cámara general.</p><table>${o.escenas.map((e) => h`<tr><td>${e.nombre}${e.nombre === o.escena ? h` <span class="sale">al aire</span>` : ""}</td><td><select data-escena="${e.nombre}" aria-label="Papel de ${e.nombre}">${Object.entries(P).map(([k, n]) => h`<option value="${k}" ${k === e.papel ? "selected" : ""}>${n}</option>`)}</select></td></tr>`)}</table><div class="fila" style="margin-top:12px"><button id="b-graficos">Agregar marcador y apuntes a “${o.escena}”</button><button id="b-voz">Poner la voz en OBS</button></div>`);
 }
 function dibujar() {
   pinta($("#zonas"), h`${zonas.map((z, i) => h`<div class="zona" data-i="${i}" style="--c:${COLOR[z.nombre]};left:${z.x * 100}%;top:${z.y * 100}%;width:${z.w * 100}%;height:${z.h * 100}%"><span>${NOMBRE[z.nombre]}${z.campo ? ": " + z.campo : ""}</span><i></i></div>`)}`);
@@ -80,6 +80,7 @@ document.addEventListener("click", async (e) => {
   if (b.id === "b-graficos") { const r = await hacer(() => api("obs/graficos", "POST", { escena: (E.obs || D.obs).escena })); if (r) avisar(r.hechos.join(". ")); }
 });
 document.addEventListener("submit", async (e) => {
+  if (e.target.id === "f-obs") { e.preventDefault(); if (await hacer(() => api("obs/clave", "PUT", { clave: e.target.clave.value }), "Conectando con OBS…")) { e.target.reset(); setTimeout(() => $("#escenas") && escenas(), 4500); } return; }
   if (e.target.id !== "f-ojo") return;
   e.preventDefault();
   if (await hacer(() => api("ojo", "PUT", { modo, origen: e.target.origen?.value || "", zonas }), "Ojo guardado")) D.perfil = { modo, origen: e.target.origen?.value || "" };

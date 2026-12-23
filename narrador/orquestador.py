@@ -247,9 +247,11 @@ class Orquestador:
         return f"{p['nombre']} confirmado" if acepta else "Descartado"
 
     # ── audio ──
-    def perfil_audio(self) -> dict | None:
-        p = self.db.uno("SELECT * FROM perfiles_audio WHERE activo=1 LIMIT 1")
-        return p and {**p, "ajustes": json.loads(p["ajustes_json"])}
+    def perfil_audio(self) -> dict:
+        """Aunque nadie haya configurado nada, la voz de aire ya sale directo hacia OBS."""
+        from .audio.motor import DIRECTO
+        p = self.db.uno("SELECT * FROM perfiles_audio WHERE activo=1 LIMIT 1") or {"nombre": "Principal", "ajustes_json": "{}"}
+        return {**p, "aire_salida": p.get("aire_salida") or DIRECTO, "ajustes": json.loads(p["ajustes_json"])}
 
     def _vocabulario(self) -> list[str]:
         nombres = [j["nombre"] for j in self.sesion.jugadores.values()]

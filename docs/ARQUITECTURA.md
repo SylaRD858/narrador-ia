@@ -30,7 +30,7 @@ flowchart LR
   OJO -- "propuesta" --> SES
   SES <--> DB
   SES --> CER --> TUR --> MOT
-  MOT -- "Bus 1, cable virtual" --> OBS
+  MOT -- "Bus 1, voz de aire" --> OBS
   SES -- "marcador y apuntes" --> OBS
   SES <-. "enlace opcional" .-> WEB["Página y panel en internet"]
 ```
@@ -39,7 +39,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  IA["Voz IA"] --> DUCK["Ducking"] --> SUM(("+")) --> COMP["Compresor"] --> LIM["Limitador"] --> B1["BUS 1 · AIRE → cable → OBS"]
+  IA["Voz IA"] --> DUCK["Ducking"] --> SUM(("+")) --> COMP["Compresor"] --> LIM["Limitador"] --> B1["BUS 1 · AIRE → fuente de navegador → OBS"]
   B3["BUS 3 · Mic director"] -- "solo con el botón Hablar al aire" --> SUM
   B3 -- "Intercom (Espacio)" --> STT["Voz a texto → orden"]
   PRIV["Respuestas y alertas"] --> B2["BUS 2 · INTERCOM → sus audífonos"]
@@ -50,6 +50,7 @@ flowchart LR
 ```
 
 - **Aislamiento.** `mezclar_aire()` no tiene ninguna línea que lea el intercom. El motor se niega a arrancar si intercom y aire comparten dispositivo, o si el intercom apunta a un cable virtual.
+- **Sin cable virtual.** La voz de AIRE entra a OBS por una fuente de navegador (`/overlay/voz`), con unos 100 ms de retardo. Solo lleva el bus de aire y solo atiende a la misma PC. Un cable virtual sigue siendo opcional.
 - **Mix-minus.** El retorno del invitado se arma con lo que sale al aire. Su micrófono no entra ahí, por construcción.
 - **El micrófono humano va directo a OBS** como su propia fuente. Aquí solo se escucha, así que un fallo de este programa no deja mudo a su compañero.
 - **Cesión del turno.** Al hablar el humano la IA baja en unos 40 ms. Si sigue 1.3 s, la IA se calla (3.5 s en una jugada).

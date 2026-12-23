@@ -27,6 +27,7 @@ def fondo(x=None):
 class OBSFalso:
     def __init__(self):
         self.escena, self.x, self.clientes, self.pedidos = "Juego", None, set(), []
+        self.items = {"Juego": ["Cam"], "Comerciales": [], "Multiview": ["Juego", "Cam"]}
 
     async def atender(self, ws):
         await ws.send(json.dumps({"op": 0, "d": {"rpcVersion": 1, "authentication": {"salt": "sal", "challenge": "reto"}}}))
@@ -44,6 +45,12 @@ class OBSFalso:
                 r = {"currentProgramSceneName": self.escena, "scenes": [{"sceneName": s} for s in ("Multiview", "Comerciales", "Juego")]}
             if t == "GetSourceScreenshot":
                 r = {"imageData": "data:image/jpg;base64," + base64.b64encode(captura.a_jpg(fondo(self.x))).decode()}
+            if t == "GetInputList":
+                r = {"inputs": [{"inputName": n} for n in {x for v in self.items.values() for x in v}]}
+            if t == "GetSceneItemList":
+                r = {"sceneItems": [{"sourceName": n} for n in self.items[p["requestData"]["sceneName"]]]}
+            if t in ("CreateInput", "CreateSceneItem"):
+                self.items[p["requestData"]["sceneName"]].append(p["requestData"].get("inputName") or p["requestData"]["sourceName"])
             if t == "GetMonitorList":
                 r = {"monitors": [{"monitorIndex": 1, "monitorName": "VDD"}]}
             await ws.send(json.dumps({"op": 7, "d": {"requestId": p["requestId"], "requestType": t, "requestStatus": {"result": True, "code": 100}, "responseData": r}}))
@@ -99,6 +106,9 @@ def test_ojo_completo_con_obs(app):
             assert "durante la pausa" in app.turnos.cola[0].texto and "Yoel Cabrera" in app.turnos.cola[0].texto
             await app.obs.abrir_proyector("Multiview", 1)
             assert obs.pedidos[-1] == ("OpenSourceProjector", {"sourceName": "Multiview", "monitorIndex": 1})
+            assert (await app.obs.poner_voz("http://x"))["escenas"] == ["Juego", "Comerciales"]      # Multiview ya la recibe de Juego
+            assert (await app.obs.poner_voz("http://x"))["escenas"] == []                            # repetir no la duplica
+            assert sum(t == "CreateInput" for t, _ in obs.pedidos) == 1
             for t in tareas:
                 t.cancel()
             await asyncio.gather(*tareas, return_exceptions=True)
@@ -225,3 +235,20 @@ def test_ptt_se_cierra_si_se_cae_la_pantalla(web):
         assert motor.ptt == "aire"
     time.sleep(0.2)
     assert motor.ptt is None
+
+
+def test_voz_directa_a_obs_sin_intercom(web):
+    """La fuente de OBS recibe el AIRE y jamás el intercom; sin configurar ningún dispositivo."""
+    from narrador.audio.motor import AIRE, INTERCOM, tono
+    motor = web.app.state.app.motor
+    assert motor.activo and motor.directo and not motor.suena(INTERCOM)
+    with web.websocket_connect("/ws/voz") as ws:
+        oir = lambda n: np.abs(np.concatenate([np.frombuffer(ws.receive_bytes(), "<i2") for _ in range(n)])).max()
+        assert oir(10) == 0 and motor.ver()["directo"] == 1
+        motor.reproducir(INTERCOM, tono(1))
+        assert oir(30) == 0
+        motor.reproducir(AIRE, tono(1))
+        assert oir(40) > 3000
+    with pytest.raises(Exception):
+        with web.websocket_connect("/ws/voz", headers={"origin": "https://malo.com"}) as ws:
+            ws.receive_bytes()

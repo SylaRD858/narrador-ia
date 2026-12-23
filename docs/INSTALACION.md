@@ -8,9 +8,7 @@
 
 ## 2. Instalar
 
-`Instalar.bat` hace esto: busca o instala Python, prepara el programa, ofrece la transcripción, revisa el cable virtual, ofrece el monitor virtual y abre el asistente. Puede repetirlo sin perder datos.
-
-**VB-CABLE** se instala aparte porque su autor no permite incluirlo: vb-audio.com/Cable, abrir el instalador como administrador y reiniciar. En Mac es BlackHole 2ch.
+`Instalar.bat` hace esto: busca o instala Python, prepara el programa, ofrece la transcripción, ofrece el monitor virtual y abre el asistente. Puede repetirlo sin perder datos.
 
 Si algo falla: `.venv\Scripts\python -m narrador revisar` dice qué falta.
 
@@ -20,7 +18,7 @@ Panel → **Audio**:
 
 | Bus | Elija |
 |---|---|
-| 1. Aire | CABLE Input |
+| 1. Aire | Directo a OBS |
 | 2. Intercom privado | Sus audífonos |
 | 3. Micrófono del director | El suyo |
 | 4. Co-narrador o ambiente | El micrófono de su compañero |
@@ -29,7 +27,7 @@ Panel → **Audio**:
 **Guardar y activar**, luego **Voz** en cada bus. La prueba del intercom debe oírse solo en sus audífonos y no mover ningún medidor de OBS.
 
 En OBS:
-1. **+ → Captura de entrada de audio → CABLE Output**. Es la voz de la IA.
+1. Conecte OBS en **Ojo y OBS** y toque **Poner la voz en OBS**. Agrega una fuente de navegador invisible en sus escenas; no hace falta ningún cable virtual.
 2. El micrófono de su compañero, como otra fuente.
 3. En *Propiedades avanzadas de audio*, la voz de la IA con *Monitorización desactivada*.
 4. **No agregue «Captura de salida de audio» de sus audífonos** ni el *Audio de escritorio* si sus audífonos son el dispositivo predeterminado de Windows: por ahí sí se colaría el intercom. Revíselo en *Ajustes → Audio*. Es el único camino que este programa no puede bloquear.

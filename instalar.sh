@@ -26,13 +26,7 @@ if [[ "${1:-}" != "asistente" ]]; then
   fi
 
   if [[ "$(uname)" == "Darwin" ]]; then
-    if ! system_profiler SPAudioDataType | grep -qi blackhole; then
-      echo "Falta BlackHole, el cable virtual gratuito que lleva la voz a OBS."
-      command -v brew >/dev/null && si "¿Instalar BlackHole 2ch con Homebrew?" && brew install --cask blackhole-2ch && echo "Reinicie la Mac antes de transmitir."
-    fi
     echo "En Ajustes > Privacidad dé permiso de Micrófono y Grabación de pantalla a la Terminal."
-  elif command -v pactl >/dev/null && ! pactl list short sinks | grep -q narrador_aire; then
-    si "¿Crear el cable virtual narrador_aire (hasta reiniciar)?" && pactl load-module module-null-sink sink_name=narrador_aire sink_properties=device.description=narrador_aire
   fi
 fi
 [[ -x .venv/bin/python ]] || { echo "Primero corra ./instalar.sh"; exit 1; }

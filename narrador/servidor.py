@@ -1021,6 +1021,22 @@ async def obs_graficos(escena: str = Body(embed=True), app: Orquestador = Depend
     return {"hechos": await app.obs.crear_graficos(escena, f"http://127.0.0.1:{config.PUERTO}")}
 
 
+@api.post("/api/obs/voz", dependencies=[Depends(control)])
+async def obs_voz(app: Orquestador = Depends(ap)):
+    return await app.obs.poner_voz(f"http://127.0.0.1:{config.PUERTO}")
+
+
+@api.put("/api/obs/clave", dependencies=[Depends(control)])
+def obs_clave(clave: str = Body(embed=True)):
+    """Contraseña del servidor WebSocket de OBS; el cliente la usa en su próximo intento."""
+    from .asistente import guardar_env
+    if "\n" in clave or len(clave) > 200:
+        raise ValueError("Contraseña no válida")
+    config.OBS_CLAVE = clave.strip()
+    guardar_env({"OBS_CLAVE": config.OBS_CLAVE})
+    return {"ok": True}
+
+
 @api.put("/api/obs/escenas", dependencies=[Depends(control)])
 async def obs_escenas(d: dict = Body(), app: Orquestador = Depends(ap)):
     for nombre, papel in d.items():
@@ -1110,6 +1126,51 @@ async def ws_publico(ws: WebSocket):
         app.hub.publico.discard(ws)
 
 
+@api.websocket("/ws/voz")
+async def ws_voz(ws: WebSocket):
+    """Voz de AIRE hacia la fuente de navegador de OBS. Solo desde esta misma PC."""
+    app: Orquestador = ws.app.state.app
+    if not LOCAL or not _mismo_origen(ws) or not ws.client or ws.client.host not in ("127.0.0.1", "::1", "testclient"):
+        await ws.close(4403)
+        return
+    await ws.accept()
+    lazo, cola, flujo = asyncio.get_running_loop(), asyncio.Queue(25), None
+
+    def poner(datos: bytes) -> None:
+        if cola.full():                 # si OBS se atrasa se bota lo viejo: la voz no puede llegar tarde
+            cola.get_nowait()
+        cola.put_nowait(datos)
+
+    def enviar(datos: bytes) -> None:
+        with contextlib.suppress(RuntimeError):
+            lazo.call_soon_threadsafe(poner, datos)
+
+    async def hablar() -> None:
+        nonlocal flujo
+        while True:
+            actual = app.motor.directo      # cambia si se vuelve a guardar el perfil de audio
+            if actual is not flujo:
+                if flujo:
+                    flujo.oyentes.discard(enviar)
+                flujo = actual
+                if flujo:
+                    flujo.oyentes.add(enviar)
+            with contextlib.suppress(asyncio.TimeoutError):
+                await ws.send_bytes(await asyncio.wait_for(cola.get(), 1))
+
+    tarea = asyncio.create_task(hablar())
+    try:
+        while True:
+            await ws.receive_text()
+    except (WebSocketDisconnect, RuntimeError):
+        pass
+    finally:
+        tarea.cancel()
+        await asyncio.gather(tarea, return_exceptions=True)
+        if flujo:
+            flujo.oyentes.discard(enviar)
+
+
 @api.websocket("/ws/control")
 async def ws_control(ws: WebSocket):
     app: Orquestador = ws.app.state.app
@@ -1150,7 +1211,7 @@ def pagina_control():
 
 @api.get("/overlay/{cual}")
 def pagina_overlay(cual: str):
-    if cual not in ("marcador", "apuntes"):
+    if cual not in ("marcador", "apuntes", "voz"):
         raise HTTPException(404)
     return FileResponse(WEB / "overlay" / f"{cual}.html")
 

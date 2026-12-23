@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import secrets
 import socket
 import sys
@@ -93,52 +92,10 @@ def asistente() -> None:
     print("\n3) OBS: abra Herramientas > Ajustes del servidor WebSocket, actívelo y copie la contraseña.")
     guardar_env({"OBS_CLAVE": input("Contraseña de OBS WebSocket (Enter para dejarla luego): ").strip() or config.OBS_CLAVE})
 
-    # 4. Audio
-    _audio()
     print("\nListo. Al abrir el programa, entre con el usuario y la contraseña de su página de ligas.")
     if _si("¿Cargar una liga de ejemplo para ensayar?", False):
         from .demo import cargar
         cargar()
-
-
-def _audio() -> None:
-    from .audio import dispositivos as D
-    from .audio.motor import AIRE, INTERCOM, MotorAudio, tono
-    from .db import Base
-    import time
-    print("\n4) Audio")
-    ds = D.listar()
-    if not ds:
-        print("   No encontré dispositivos de audio. Configúrelo luego en el panel, pestaña Audio.")
-        return
-    if not any(d["cable"] for d in ds if d["salidas"]):
-        print("   AVISO: no veo un cable virtual. Instale", "VB-CABLE (vb-audio.com/Cable)" if sys.platform == "win32" else "BlackHole 2ch",
-              "y reinicie; luego termine esto en el panel, pestaña Audio.")
-    sug = D.sugerir()
-    perfil = {}
-    for clave, texto, campo in (("aire_salida", "BUS 1 · AIRE hacia OBS (elija el cable virtual)", "salidas"),
-                                ("intercom_salida", "BUS 2 · INTERCOM privado (sus audífonos)", "salidas"),
-                                ("director_entrada", "BUS 3 · Micrófono del DIRECTOR", "entradas"),
-                                ("humano_entrada", "BUS 4 · Micrófono del CO-NARRADOR o ambiente", "entradas")):
-        ops = [(d["clave"], d["nombre"]) for d in ds if d[campo]] + [("", "Ninguno")]
-        defecto = next((i for i, o in enumerate(ops) if o[0] == (sug[clave] or "")), len(ops) - 1)
-        perfil[clave] = _elegir(texto, ops, defecto) or None
-    m = MotorAudio()
-    for e in m.arrancar(perfil):
-        print("   -", e)
-    if m.activo:
-        for bus, donde in ((AIRE, "el medidor del cable en OBS (NO en sus audífonos a todo volumen)"), (INTERCOM, "sus audífonos y en ningún otro lado")):
-            input(f"   Enter para mandar un tono a {bus.upper()}. Debe notarse en {donde}. ")
-            m.reproducir(bus, tono(1.2, 440 if bus == AIRE else 880))
-            time.sleep(1.5)
-    m.parar()
-    if not any(e.startswith("GRAVE") for e in m.errores):
-        db = Base(config.DATOS / "narrador.db")
-        with db.transaccion():
-            db.ejecutar("DELETE FROM perfiles_audio WHERE nombre='Principal'")
-            db.ejecutar("UPDATE perfiles_audio SET activo=0")
-            db.insertar("perfiles_audio", nombre="Principal", activo=1, ajustes_json=json.dumps({}), **perfil)
-        print("   Perfil de audio guardado.")
 
 
 def revisar() -> None:
@@ -149,7 +106,6 @@ def revisar() -> None:
     print(f"\n{ok(sys.version_info >= (3, 11))}Python {sys.version.split()[0]}")
     ds = D.listar()
     print(f"{ok(ds)}Audio: {len(ds)} dispositivos")
-    print(f"{ok(any(d['cable'] and d['salidas'] for d in ds))}Cable virtual hacia OBS")
     print(f"{ok(iu.find_spec('faster_whisper'))}Transcripción (intercom por voz y co-narrador)")
     print(f"{ok(iu.find_spec('rapidocr'))}Lector de marcador (OCR)")
     print(f"{ok(config.LLM_URL)}IA de texto: {config.LLM_MODELO if config.LLM_URL else 'sin configurar, usa frases incluidas'}")

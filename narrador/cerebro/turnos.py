@@ -70,7 +70,7 @@ class Turnos:
             self.cola = [i for i in self.cola if i.tipo not in ("conteo", "relleno", "turno", "comentario")]
             if self.actual and self.actual.tipo in ("conteo", "relleno", "turno", "comentario"):
                 self.callar()       # ¡jonrón! nadie termina el cuento primero
-        if self.voz and self.motor and self.motor.activo:   # sintetizar ya, para salir sin espera
+        if self.voz and self.motor and self.motor.suena(item.canal):   # sintetizar ya, para salir sin espera
             item.audio = asyncio.create_task(self.voz.sintetizar(para_voz(item.texto), item.emocion))
         (self.cola if item.canal == AIRE else self.cola_intercom).append(item)
         self._avisar()
@@ -190,7 +190,7 @@ class Turnos:
             except Exception as e:
                 log.warning("Sin voz para «%s»: %s", item.texto[:40], e)
                 self.emitir("aviso", {"nivel": "error", "texto": f"No se pudo generar la voz: {e}"})
-        if audio is None or not (self.motor and self.motor.activo):
+        if audio is None or not (self.motor and self.motor.suena(item.canal)):
             # Sin audio: se respeta la duración aproximada para que texto y turnos sigan a ritmo real.
             fin = time.monotonic() + min(20, len(item.texto) / 15)
             while time.monotonic() < fin and not (self._cortar and item.canal == AIRE):

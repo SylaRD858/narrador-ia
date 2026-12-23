@@ -148,3 +148,24 @@ class OBS:
             except ErrorOBS as e:
                 hechos.append(f"{nombre}: {e}")
         return hechos
+
+    async def poner_voz(self, base: str) -> dict:
+        """Agrega la voz de la IA a las escenas, como fuente de navegador cuyo audio controla OBS."""
+        nombre = "Narrador · Voz"
+        ajustes = {"url": base + "/overlay/voz", "width": 32, "height": 32, "shutdown": False, "reroute_audio": True, "restart_when_active": False}
+        existe = any(i["inputName"] == nombre for i in (await self.pedir("GetInputList"))["inputs"])
+        if existe:
+            await self.pedir("SetInputSettings", inputName=nombre, inputSettings=ajustes)
+        puestas = []
+        for escena in self.escenas:
+            items = (await self.pedir("GetSceneItemList", sceneName=escena))["sceneItems"]
+            # Si la escena contiene a otra escena, la voz ya le llega por esa: ponerla dos veces la duplicaría.
+            if any(i["sourceName"] == nombre or i["sourceName"] in self.escenas for i in items):
+                continue
+            if existe:
+                await self.pedir("CreateSceneItem", sceneName=escena, sourceName=nombre)
+            else:
+                await self.pedir("CreateInput", sceneName=escena, inputName=nombre, inputKind="browser_source", inputSettings=ajustes)
+                existe = True
+            puestas.append(escena)
+        return {"escenas": puestas}

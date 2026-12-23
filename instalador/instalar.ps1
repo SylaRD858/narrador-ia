@@ -53,17 +53,9 @@ try {
             if ($LASTEXITCODE -ne 0) { Write-Host '   No se pudo instalar. El resto funciona igual; puede repetirlo luego.' -ForegroundColor Yellow }
         }
 
-        Titulo '4/5 Cable de audio y monitor virtual'
-        $audio = Get-CimInstance Win32_SoundDevice | Where-Object { $_.Name -match 'VB-Audio|CABLE|VoiceMeeter' }
-        if ($audio) { Write-Host '   Cable virtual: listo' -ForegroundColor Green }
-        else {
-            Write-Host '   Falta VB-CABLE, el cable virtual gratuito que lleva la voz de la IA a OBS.' -ForegroundColor Yellow
-            Write-Host '   En la pagina: descargue, descomprima, abra VBCABLE_Setup_x64 como administrador y reinicie.'
-            if (Preguntar '   Abrir la pagina oficial ahora?') { Start-Process 'https://vb-audio.com/Cable/' }
-        }
-        Write-Host ''
+        Titulo '4/5 Monitor virtual (opcional)'
         Write-Host '   El ojo de la IA funciona SIN monitor extra (modo Directo de OBS).'
-        Write-Host '   Si prefiere verlo en OBS como un monitor en Proyector de escena, se instala un monitor virtual.'
+        Write-Host '   Conteste N si no sabe que es esto. Si prefiere verlo en OBS como un monitor en Proyector de escena, se instala un monitor virtual.'
         Write-Host '   Es un controlador de terceros (Virtual Display Driver, codigo abierto) y pide permiso de administrador.'
         if ((Get-Command winget -ErrorAction SilentlyContinue) -and (Preguntar '   Instalar el monitor virtual?' $false)) {
             & winget install --id VirtualDrivers.Virtual-Display-Driver -e --accept-package-agreements --accept-source-agreements
