@@ -1,14 +1,15 @@
 // Cuentas del panel en internet.
-import { h, $, $$, pinta, api } from "/web/comun.js";
+import { h, $, $$, pinta, api, fecha } from "/web/comun.js";
 import { E, hacer, avisar } from "./app.js";
 
-let us = [], ligas = [];
+let us = [], ligas = [], pcs = [];
 export async function vistaUsuarios(caja) {
-  const r = await hacer(async () => Promise.all([api("usuarios"), api("datos/ligas")])); if (!r) return;
-  [us, ligas] = r;
+  const r = await hacer(async () => Promise.all([api("usuarios"), api("datos/ligas"), api("dispositivos")])); if (!r) return;
+  [us, ligas, pcs] = r;
   const de = (u) => u.rol === "dueno" ? "Todas las ligas" : u.ligas.map((i) => ligas.find((l) => l.id === i)?.nombre).filter(Boolean).join(", ") || "Sin ligas asignadas";
   pinta(caja, h`<section class="panel" style="max-width:820px"><div class="fila entre"><h2>Quién puede entrar</h2><button class="fuerte" data-usuario="0">Nueva cuenta</button></div><p class="suave">Una cuenta de liga solo ve y cambia las ligas que usted le asigne.</p>
-    <ul class="lista">${us.map((u) => h`<li><span class="crece">${u.nombre} <span class="suave">${u.usuario}</span>${u.activo ? "" : h` <span class="sale">sin acceso</span>`}<br><small class="suave">${u.rol === "dueno" ? "Dueño. " : ""}${de(u)}</small></span><button data-usuario="${u.id}">Editar</button></li>`)}</ul></section>`);
+    <ul class="lista">${us.map((u) => h`<li><span class="crece">${u.nombre} <span class="suave">${u.usuario}</span>${u.activo ? "" : h` <span class="sale">sin acceso</span>`}<br><small class="suave">${u.rol === "dueno" ? "Dueño. " : ""}${de(u)}</small></span><button data-usuario="${u.id}">Editar</button></li>`)}</ul></section>
+    <section class="panel" style="max-width:820px;margin-top:14px"><h2>PCs de transmisión</h2>${pcs.length ? h`<ul class="lista">${pcs.map((p) => h`<li><span class="crece">${p.nombre}<br><small class="suave">Conectada el ${fecha(p.creado)}</small></span><button data-quita-pc="${p.id}">Quitar</button></li>`)}</ul>` : h`<p class="suave">Ninguna. Una PC se conecta sola al entrar en el programa con la cuenta del dueño.</p>`}</section>`);
 }
 const azar = () => { const a = "abcdefghjkmnpqrstuvwxyz23456789"; return Array.from(crypto.getRandomValues(new Uint32Array(12)), (n) => a[n % a.length]).join("").replace(/(.{4})(.{4})/, "$1-$2-"); };
 function abrir(id) {
@@ -35,3 +36,4 @@ export function vistaCuenta(caja) {
   $("#f-clave").onsubmit = async (e) => { e.preventDefault(); e.stopPropagation(); if (await hacer(() => api("mi-clave", "POST", Object.fromEntries(new FormData(e.target))))) { avisar("Listo. Entre de nuevo con la contraseña nueva"); setTimeout(() => location.reload(), 1500); } };
 }
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-usuario]"); if (b) abrir(+b.dataset.usuario); });
+document.addEventListener("click", async (e) => { const b = e.target.closest("[data-quita-pc]"); if (b && confirm("¿Quitar esa PC? Dejará de sincronizarse hasta que vuelva a entrar.") && await hacer(() => api("dispositivos/" + b.dataset.quitaPc, "DELETE"))) vistaUsuarios($("#vista")); });

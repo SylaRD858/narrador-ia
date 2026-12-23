@@ -32,6 +32,21 @@ def entrar(db: Base, usuario: str, clave: str) -> dict | None:
     return u if coincide(clave[:200], u["clave_hash"] if u else _FALSA) and u else None
 
 
+def crear_dispositivo(db: Base, usuario_id: int, nombre: str) -> str:
+    """Da una llave propia a la PC. Si esa PC ya tenía una, la reemplaza."""
+    llave = secrets.token_urlsafe(32)
+    nombre = re.sub(r"[^\w .-]", "", nombre)[:60] or "PC"
+    with db.transaccion():
+        db.ejecutar("DELETE FROM dispositivos WHERE usuario_id=? AND nombre=?", usuario_id, nombre)
+        db.insertar("dispositivos", usuario_id=usuario_id, nombre=nombre, llave_hash=hashlib.sha256(llave.encode()).hexdigest())
+    return llave
+
+
+def llave_valida(db: Base, llave: str) -> bool:
+    return bool(db.uno("""SELECT 1 FROM dispositivos d JOIN usuarios u ON u.id=d.usuario_id
+        WHERE d.llave_hash=? AND u.activo=1 AND u.rol='dueno'""", hashlib.sha256(llave.encode()).hexdigest()))
+
+
 def validar_clave(clave: str) -> str:
     if len(clave) < 8:
         raise ValueError("La contraseña debe tener al menos 8 caracteres")

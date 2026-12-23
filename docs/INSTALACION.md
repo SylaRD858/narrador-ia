@@ -71,9 +71,9 @@ En un servidor Ubuntu con Caddy (su máquina de Oracle), con la carpeta del prog
 sudo bash servidor/instalar-servidor.sh
 ```
 
-Sin dominio usa una dirección gratis `ligas.SU-IP.sslip.io` con HTTPS. Cuando compre el dominio, apúntelo a esa IP y repita el comando con él: `... instalar-servidor.sh ligas.sudominio.com`. Luego repita `Conectar.bat` con la dirección nueva.
+Sin dominio usa una dirección gratis `ligas.SU-IP.sslip.io` con HTTPS. Cuando compre el dominio, apúntelo a esa IP y repita el comando con él: `... instalar-servidor.sh ligas.sudominio.com`. Luego ponga `SERVIDOR=` y `ESPEJO_URL=` con la dirección nueva en el `.env` de la PC.
 
-**Conectar la PC:** `Conectar.bat` (Mac: `./iniciar.sh conectar`). Si la página está vacía, sube lo de la PC. Si ya tiene ligas, la PC toma las de la página y guarda antes una copia de lo suyo.
+**Conectar la PC:** abra el programa y entre con la cuenta del dueño. Si la PC ya tenía ligas, pregunta qué hacer con ellas y guarda una copia. Después la misma cuenta sirve también sin internet. Las PCs conectadas se ven y se quitan en el panel, en **Usuarios**.
 
 **Quién manda en qué**
 - Ligas, equipos, jugadores, reglamentos y calendario viven en internet. Si los cambia en el panel de la PC, el cambio va a internet y vuelve; por eso necesita conexión.

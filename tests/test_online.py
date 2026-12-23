@@ -130,7 +130,7 @@ def test_pc_e_internet_se_sincronizan(pagina, tmp_path, monkeypatch):
     d = entrar(pagina, "eucar", "clave-del-dueno")
 
     async def m():
-        await enlace._conectar(db, lambda *a: True)                 # siembra la página vacía
+        await enlace.primera_vez(db, pagina, CLAVE, "subir")        # siembra la página vacía
         app = Orquestador(db)
         app.enlace = enlace.Enlace(app)
         app.cargar_juego(juego)
@@ -190,13 +190,51 @@ def test_pc_e_internet_se_sincronizan(pagina, tmp_path, monkeypatch):
         # 7. otra PC se conecta y toma lo de internet, con copia de lo suyo
         db2 = Base(tmp_path / "pc" / "otra.db")
         cargar(db2)
-        await enlace._conectar(db2, lambda *a: True)
+        assert await enlace.primera_vez(db2, pagina, CLAVE, "bajar")
         for t in (*enlace.CATALOGO, "eventos"):
             assert len(filas(db2, t)) == len(filas(web, t)), t
         assert list((tmp_path / "pc").glob("copia-antes*"))
         with pytest.raises(Exception):
             db2.ejecutar("DELETE FROM jugador_equipo_historial")    # los candados del historial siguen puestos
     asyncio.run(m())
+
+
+def test_entrar_en_la_pc_con_la_cuenta(pagina, tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from narrador import asistente, servidor
+    monkeypatch.setattr(config, "SERVIDOR", pagina)
+    monkeypatch.setattr(config, "ESPEJO_URL", "")
+    monkeypatch.setattr(config, "ESPEJO_CLAVE", "")
+    monkeypatch.setattr(config, "DATOS", tmp_path / "pc")
+    monkeypatch.setattr(asistente, "ENV", tmp_path / ".env")
+    servidor._fallos.clear()
+    cargar(Base(tmp_path / "pc" / "narrador.db"))
+    d = entrar(pagina, "eucar", "clave-del-dueno")
+    d.post("usuarios", json={"usuario": "ana", "nombre": "Ana", "clave": "clave-de-ana", "rol": "liga"})
+    cuenta = {"usuario": "Eucar", "clave": "clave-del-dueno"}
+    with TestClient(servidor.api) as c:
+        assert c.post("/api/entrar", json={"usuario": "eucar", "clave": "mala"}).status_code == 401
+        assert c.post("/api/entrar", json={"usuario": "ana", "clave": "clave-de-ana"}).status_code == 403
+        assert c.get("/api/control").status_code == 401 and c.post("/api/enlazar", json={"accion": "bajar"}).status_code == 401
+        assert c.post("/api/entrar", json=cuenta).status_code == 200
+        assert c.get("/api/acceso").json()["decidir"] == {"aqui": ["Liga de Ensayo"], "alla": 0}
+        assert c.app.state.app.enlace is None                       # nada se mueve hasta que la persona decide
+        assert c.post("/api/enlazar", json={"accion": "subir"}).status_code == 200
+        assert [l["nombre"] for l in d.get("datos/ligas").json()] == ["Liga de Ensayo"]
+        assert c.get("/api/acceso").json()["enlazada"] and "ESPEJO_CLAVE=" in (tmp_path / ".env").read_text()
+        assert c.put("/api/datos/ligas/1", json={"descripcion": "Cambiada"}).status_code == 200
+        assert d.get("datos/ligas").json()[0]["descripcion"] == "Cambiada"
+        c.cookies.clear()                                           # después, la misma cuenta sirve sin internet
+        monkeypatch.setattr(config, "ESPEJO_URL", "http://127.0.0.1:9")
+        assert c.post("/api/entrar", json=cuenta).status_code == 200
+        c.cookies.clear()
+        assert c.post("/api/entrar", json={"usuario": "eucar", "clave": "otra"}).status_code == 503
+        monkeypatch.setattr(config, "ESPEJO_URL", pagina)
+        llave = config.ESPEJO_CLAVE
+        ver = lambda: httpx.get(pagina + "/api/enlace/estado", headers={"Authorization": f"Bearer {llave}"}).status_code
+        assert ver() == 200
+        d.delete(f"dispositivos/{d.get('dispositivos').json()[0]['id']}")
+        assert ver() == 404                                         # PC quitada: su llave ya no sirve
 
 
 def test_sin_internet_avisa_y_no_rompe(app, monkeypatch):

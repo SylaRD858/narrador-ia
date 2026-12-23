@@ -51,6 +51,7 @@ class Orquestador:
         self.motor = self.obs = self.vigia = self.oido = self.voz = None
         self.propuestas: list[dict] = []
         self.enlace: Enlace | None = None
+        self.por_enlazar: dict | None = None    # entró con su cuenta y falta decidir qué hacer con las ligas de esta PC
         self._tareas: list[asyncio.Task] = []
         self._sueltas: set[asyncio.Task] = set()
         if config.ROL == "local":
@@ -88,8 +89,11 @@ class Orquestador:
         if self.oido.instalado and perfil and (perfil.get("director_entrada") or perfil.get("humano_entrada")):
             self._tareas.append(asyncio.create_task(self.oido.precalentar()))
         if config.ESPEJO_URL:
-            self.enlace = Enlace(self)
-            self._tareas.append(asyncio.create_task(self.enlace.bucle()))
+            self.iniciar_enlace()
+
+    def iniciar_enlace(self) -> None:
+        self.enlace = Enlace(self)
+        self._tareas.append(asyncio.create_task(self.enlace.bucle()))
 
     async def parar(self) -> None:
         await self.turnos.parar()

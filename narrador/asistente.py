@@ -95,8 +95,8 @@ def asistente() -> None:
 
     # 4. Audio
     _audio()
-    print("\nListo. Su PIN de control es:", config.PIN)
-    if _si("¿Cargar una liga de ejemplo para ensayar?", True):
+    print("\nListo. Al abrir el programa, entre con el usuario y la contraseña de su página de ligas.")
+    if _si("¿Cargar una liga de ejemplo para ensayar?", False):
         from .demo import cargar
         cargar()
 

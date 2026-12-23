@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import gzip
 import hashlib
 import hmac
@@ -9,6 +10,7 @@ import json
 import logging
 import re
 import secrets
+import socket
 import sqlite3
 import time
 from datetime import date, timedelta
@@ -75,7 +77,11 @@ def usuario_de(request: Request) -> dict | None:
 
 def con_clave(request: Request) -> bool:
     dado = request.headers.get("authorization", "").removeprefix("Bearer ")
-    return not LOCAL and bool(config.ESPEJO_CLAVE) and hmac.compare_digest(dado.encode(), config.ESPEJO_CLAVE.encode())
+    if LOCAL or not dado:
+        return False
+    if config.ESPEJO_CLAVE and hmac.compare_digest(dado.encode(), config.ESPEJO_CLAVE.encode()):
+        return True
+    return cuentas.llave_valida(request.app.state.app.db, dado)
 
 
 def con_sesion(request: Request) -> dict:
@@ -185,7 +191,8 @@ async def _cabeceras(request, seguir):
 @api.get("/api/acceso")
 def acceso(request: Request):
     u = usuario_de(request)
-    return {"modo": "local" if LOCAL else "web", "usuario": u and {"nombre": u["nombre"], "usuario": u["usuario"], "dueno": u["rol"] == "dueno"}}
+    app = request.app.state.app
+    return {"modo": "local" if LOCAL else "web", "enlazada": bool(app.enlace), "decidir": app.por_enlazar and app.por_enlazar["decidir"] if u else None, "usuario": u and {"nombre": u["nombre"], "usuario": u["usuario"], "dueno": u["rol"] == "dueno"}}
 
 
 @api.post("/api/salir")
@@ -194,12 +201,64 @@ def salir(response: Response):
     return {"ok": True}
 
 
+def _entrar_con_cuenta(app: Orquestador, usuario: str, clave: str) -> None:
+    """En la PC: la misma cuenta de la página. La primera vez conecta la PC; después también funciona sin internet."""
+    import httpx
+    recuerdo = config.DATOS / "acceso.json"
+    guardado = json.loads(recuerdo.read_text(encoding="utf-8")) if recuerdo.exists() else {}
+    if app.enlace and "autorizada" not in app.enlace.error and guardado.get("usuario") == usuario and cuentas.coincide(clave[:200], guardado["hash"]):
+        return
+    url = config.ESPEJO_URL or config.SERVIDOR
+    try:
+        r = httpx.post(url + "/api/entrar", json={"usuario": usuario, "clave": clave, "pc": socket.gethostname()}, timeout=20)
+        d = r.json()
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(503, "No hay conexión con el servidor. La primera vez hace falta internet; mientras tanto puede entrar con el PIN") from None
+    if r.status_code != 200:
+        raise HTTPException(r.status_code if r.status_code in (401, 403, 429) else 502, d.get("detail") or "El servidor no respondió bien")
+    config.DATOS.mkdir(parents=True, exist_ok=True)
+    recuerdo.write_text(json.dumps({"usuario": usuario, "hash": cuentas.cifrar(clave[:200])}), encoding="utf-8")
+    with contextlib.suppress(OSError):
+        recuerdo.chmod(0o600)
+    if app.enlace:                          # ya estaba conectada: solo cambió la contraseña o se renovó la llave
+        _recordar_enlace(url, d["llave"])
+    else:
+        app.por_enlazar = {"url": url, "llave": d["llave"], "decidir": {
+            "aqui": [f["nombre"] for f in app.db.todos("SELECT nombre FROM ligas ORDER BY id")], "alla": d["ligas"]}}
+
+
+def _recordar_enlace(url: str, llave: str) -> None:
+    from .asistente import guardar_env
+    config.ESPEJO_URL, config.ESPEJO_CLAVE = url, llave
+    guardar_env({"ESPEJO_URL": url, "ESPEJO_CLAVE": llave})
+
+
+@api.post("/api/enlazar", dependencies=[Depends(control)])
+async def enlazar(accion: str = Body(embed=True), app: Orquestador = Depends(ap)):
+    """Primera conexión de la PC: subir sus ligas o usar las del servidor."""
+    p = app.por_enlazar
+    if not p or accion not in ("subir", "bajar"):
+        raise ValueError("No hay conexión pendiente")
+    import httpx
+    try:
+        copia = await enlace.primera_vez(app.db, p["url"], p["llave"], accion)
+    except httpx.HTTPError:
+        raise HTTPException(503, "Se cortó la conexión con el servidor. Inténtelo de nuevo") from None
+    app.por_enlazar = None
+    _recordar_enlace(p["url"], p["llave"])
+    app.iniciar_enlace()
+    if app.sesion.juego and not app.db.uno("SELECT 1 FROM juegos WHERE id=?", app.sesion.juego["id"]):
+        app.sesion.juego = None
+    app.publicar()
+    return {"copia": copia}
+
+
 def _galleta(request: Request, response: Response, valor: str) -> None:
     response.set_cookie(COOKIE, valor, max_age=30 * 86400, httponly=True, samesite="strict", secure=request.url.scheme == "https")
 
 
 @api.post("/api/entrar")
-def entrar(request: Request, response: Response, pin: str = Body(""), usuario: str = Body(""), clave: str = Body("")):
+def entrar(request: Request, response: Response, pin: str = Body(""), usuario: str = Body(""), clave: str = Body(""), pc: str = Body("")):
     ip = request.client.host if request.client else "?"
     recientes = [t for t in _fallos.get(ip, []) if time.time() - t < 60]
     if len(recientes) >= 5:
@@ -210,8 +269,23 @@ def entrar(request: Request, response: Response, pin: str = Body(""), usuario: s
             _fallos[ip] = [*recientes, time.time()]
             raise HTTPException(401, "Usuario o contraseña incorrectos")
         _fallos.pop(ip, None)
+        if pc:                              # el programa de la PC pide su llave
+            if u["rol"] != "dueno":
+                raise HTTPException(403, "Solo la cuenta del dueño puede conectar una PC de transmisión")
+            db = request.app.state.app.db
+            return {"llave": cuentas.crear_dispositivo(db, u["id"], pc), "ligas": db.uno("SELECT COUNT(*) AS n FROM ligas")["n"]}
         base = f"{u['id']}.{int(time.time()) + 30 * 86400}.{u['sello']}"
         _galleta(request, response, f"{base}.{_firma(base)}")
+        return {"ok": True}
+    if usuario:
+        try:
+            _entrar_con_cuenta(request.app.state.app, usuario.strip().lower(), clave)
+        except HTTPException as e:
+            if e.status_code == 401:
+                _fallos[ip] = [*recientes, time.time()]
+            raise
+        _fallos.pop(ip, None)
+        _galleta(request, response, firmar(int(time.time()) + 30 * 86400))
         return {"ok": True}
     if not config.PIN or not hmac.compare_digest(pin.encode(), config.PIN.encode()):
         _fallos[ip] = [*recientes, time.time()]
@@ -238,6 +312,17 @@ def usuario_crear(d: dict = Body(), app: Orquestador = Depends(ap)):
 @api.put("/api/usuarios/{uid}", dependencies=[Depends(dueno)])
 def usuario_editar(uid: int, d: dict = Body(), app: Orquestador = Depends(ap)):
     cuentas.guardar(app.db, d, uid)
+    return {"ok": True}
+
+
+@api.get("/api/dispositivos", dependencies=[Depends(dueno)])
+def dispositivos(app: Orquestador = Depends(ap)):
+    return app.db.todos("SELECT id, nombre, creado FROM dispositivos ORDER BY id")
+
+
+@api.delete("/api/dispositivos/{did}", dependencies=[Depends(dueno)])
+def dispositivo_quitar(did: int, app: Orquestador = Depends(ap)):
+    app.db.ejecutar("DELETE FROM dispositivos WHERE id=?", did)
     return {"ok": True}
 
 

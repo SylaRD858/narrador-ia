@@ -2,7 +2,6 @@
 python -m narrador asistente  configura IA, voz, audio y OBS
 python -m narrador demo       carga una liga de ejemplo para ensayar
 python -m narrador revisar    diagnóstico rápido
-python -m narrador conectar   enlaza esta PC con su página en internet
 python -m narrador usuario X  (en el servidor) crea el dueño X o le pone una contraseña nueva"""
 from __future__ import annotations
 
@@ -68,9 +67,6 @@ def main() -> None:
     if orden == "demo":
         from .demo import cargar
         return cargar()
-    if orden == "conectar":
-        from .enlace import conectar
-        return conectar()
     if orden == "usuario":
         return crear_dueno(sys.argv[2:])
     if orden != "iniciar":
@@ -78,7 +74,7 @@ def main() -> None:
     if config.ROL == "local":
         _asegurar_pin()
         url = f"http://127.0.0.1:{config.PUERTO}/control"
-        print(f"\n  Panel de control : {url}\n  PIN              : {config.PIN}\n  Página pública   : http://127.0.0.1:{config.PUERTO}/\n")
+        print(f"\n  Panel de control : {url}\n  Entre con su usuario y contraseña de la página de ligas.\n  Sin internet la primera vez, use este PIN: {config.PIN}\n  Página pública   : http://127.0.0.1:{config.PUERTO}/\n")
         if "--sin-ventana" not in sys.argv:
             threading.Thread(target=abrir_panel, args=(url,), daemon=True).start()
     import uvicorn

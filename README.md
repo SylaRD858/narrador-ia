@@ -6,7 +6,7 @@ Narrador deportivo principal para transmisiones con OBS: béisbol, sóftbol, bal
 
 1. Descomprima la carpeta en un lugar fijo, por ejemplo `C:\NarradorIA`.
 2. Doble clic en **`Instalar.bat`** y responda las preguntas.
-3. Para usarlo: acceso directo **Narrador IA** del escritorio. El PIN sale en la ventana negra.
+3. Para usarlo: acceso directo **Narrador IA** del escritorio. Entre con su usuario y contraseña de la página.
 
 macOS o Linux: `./instalar.sh` y luego `./iniciar.sh`.
 
@@ -38,8 +38,8 @@ Los play-offs se añaden a mano con **Añadir un juego**.
 
 La página pública y el panel de ligas pueden vivir en su servidor. Usted entra con usuario y contraseña desde cualquier lugar, y puede dar a cada liga una cuenta que solo ve lo suyo. La transmisión en vivo sigue en la PC.
 
-1. En el servidor: `sudo bash servidor/instalar-servidor.sh`. Al final muestra la dirección, su contraseña y la clave de enlace.
-2. En la PC: cierre el programa, abra `Conectar.bat` y pegue la dirección y la clave de enlace.
+1. En el servidor: `sudo bash servidor/instalar-servidor.sh`. Al final muestra la dirección y su contraseña.
+2. En la PC: abra el programa y entre con ese mismo usuario y contraseña. Queda conectada sola. El programa ya trae la dirección del servidor (`SERVIDOR` en `.env` la cambia).
 
 Contraseña olvidada: vea docs/INSTALACION.md, sección 7.
 
@@ -81,7 +81,7 @@ narrador-ia/
 ├─ instalador/instalar.ps1
 ├─ servidor/instalar-servidor.sh                  página y panel en su servidor (Ubuntu + Caddy)
 ├─ Dockerfile · docker-compose.yml                 solo la página pública
-├─ db/migraciones/001_inicial.sql                  esquema (002: calendario, 003: cuentas y enlace)
+├─ db/migraciones/001_inicial.sql                  esquema (002: calendario, 003 y 004: cuentas y enlace)
 ├─ narrador/
 │  ├─ servidor.py        API, WebSockets, PIN
 │  ├─ orquestador.py     une todas las piezas
@@ -98,7 +98,7 @@ narrador-ia/
 │  ├─ publico/           ligas, equipos, jugadores, juegos, reglamento
 │  ├─ control/           panel del director
 │  └─ overlay/           marcador y apuntes para OBS
-├─ tests/                68 pruebas
+├─ tests/                69 pruebas
 └─ docs/                 ARQUITECTURA · INSTALACION · PLAN
 ```
 

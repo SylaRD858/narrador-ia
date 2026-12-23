@@ -46,6 +46,8 @@ STT_EQUIPO = env("STT_EQUIPO", "cpu")                # cpu | cuda
 OBS_URL = env("OBS_URL", "ws://127.0.0.1:4455")
 OBS_CLAVE = env("OBS_CLAVE")
 
+# Servidor donde viven las ligas. El programa ya lo trae; al entrar con su cuenta, la PC queda conectada.
+SERVIDOR = env("SERVIDOR", "https://ligas.150-136-48-77.sslip.io").rstrip("/")
 ESPEJO_URL = env("ESPEJO_URL").rstrip("/")           # página pública en internet (opcional)
 ESPEJO_CLAVE = env("ESPEJO_CLAVE")
 

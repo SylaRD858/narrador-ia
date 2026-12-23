@@ -167,9 +167,9 @@ def marcar(db: Base, juego_id: int) -> None:
 
 
 # ───────────── cliente en la PC ─────────────
-def cliente() -> httpx.AsyncClient:
-    return httpx.AsyncClient(base_url=config.ESPEJO_URL, timeout=httpx.Timeout(30, connect=6),
-                             headers={"Authorization": f"Bearer {config.ESPEJO_CLAVE}"})
+def cliente(url: str = "", llave: str = "") -> httpx.AsyncClient:
+    return httpx.AsyncClient(base_url=url or config.ESPEJO_URL, timeout=httpx.Timeout(30, connect=6),
+                             headers={"Authorization": f"Bearer {llave or config.ESPEJO_CLAVE}"})
 
 
 def comprimir(d) -> dict:
@@ -218,22 +218,22 @@ class Enlace:
                 "pendientes": self.app.db.uno("SELECT COUNT(*) AS n FROM juegos_pendientes")["n"]}
 
     async def bucle(self) -> None:
-        async with cliente() as c:
-            while True:
-                try:
+        while True:
+            try:
+                async with cliente() as c:      # nuevo en cada vuelta: la llave pudo renovarse
                     await self.sincronizar(c)
-                    self.error, self.ultima = "", time.time()
-                    espera = 2
-                except asyncio.CancelledError:
-                    raise
-                except Exception as e:          # sin internet la transmisión sigue igual
-                    codigo = getattr(getattr(e, "response", None), "status_code", None)
-                    nuevo = "La clave de enlace no es correcta" if codigo in (401, 403, 404) else \
-                        f"La página respondió con error {codigo}" if codigo else "Sin conexión con la página"
-                    if nuevo != self.error:
-                        log.warning("%s (%s)", nuevo, e)
-                    self.error, espera = nuevo, 12
-                await asyncio.sleep(espera)
+                self.error, self.ultima = "", time.time()
+                espera = 2
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:          # sin internet la transmisión sigue igual
+                codigo = getattr(getattr(e, "response", None), "status_code", None)
+                nuevo = "Esta PC ya no está autorizada: salga y entre con su usuario y contraseña" if codigo in (401, 403, 404) else \
+                    f"La página respondió con error {codigo}" if codigo else "Sin conexión con la página"
+                if nuevo != self.error:
+                    log.warning("%s (%s)", nuevo, e)
+                self.error, espera = nuevo, 12
+            await asyncio.sleep(espera)
 
     async def sincronizar(self, c: httpx.AsyncClient, bajar: bool = False) -> None:
         async with self._candado:
@@ -305,55 +305,30 @@ class Catalogo:
         return self.cuerpo, self.huella
 
 
-# ───────────── conectar (una sola vez, desde la consola) ─────────────
-def conectar() -> None:
-    from .asistente import _si, guardar_env
-    print("\n=== Conectar esta PC con su página en internet ===\nCierre primero el Narrador IA si está abierto.\n")
-    url = input(f"Dirección de la página [{config.ESPEJO_URL or 'https://...'}]: ").strip().rstrip("/") or config.ESPEJO_URL
-    clave = input("Clave de enlace (la dio el instalador del servidor): ").strip() or config.ESPEJO_CLAVE
-    if not re.match(r"https://|http://(127\.0\.0\.1|localhost)", url):
-        print("La dirección debe empezar con https://")
-        return
-    config.ESPEJO_URL, config.ESPEJO_CLAVE = url, clave
-    db = Base(config.DATOS / "narrador.db")
-    try:
-        asyncio.run(_conectar(db, _si))
-    except httpx.HTTPStatusError as e:
-        print("La clave de enlace no es correcta." if e.response.status_code in (401, 403, 404) else f"La página respondió: {e.response.status_code}")
-        return
-    except httpx.HTTPError:
-        print("No pude llegar a esa dirección. Revise que esté bien escrita y que tenga internet.")
-        return
-    except RuntimeError as e:
-        print(e)
-        return
-    guardar_env({"ESPEJO_URL": url, "ESPEJO_CLAVE": clave})
-    print("\nConectado. Abra el Narrador IA: desde ahora se sincroniza solo.")
-
-
-async def _conectar(db: Base, preguntar) -> None:
-    async with cliente() as c:
-        r = await c.get("/api/enlace/estado")
-        r.raise_for_status()
-        alla, aqui = r.json()["ligas"], db.uno("SELECT COUNT(*) AS n FROM ligas")["n"]
-        if not alla and aqui:
-            nombres = ", ".join(f["nombre"] for f in db.todos("SELECT nombre FROM ligas"))
-            if not preguntar(f"La página está vacía. ¿Subir lo de esta PC ({nombres})?"):
-                raise RuntimeError("No se hizo ningún cambio.")
+# ───────────── primera conexión de la PC ─────────────
+async def primera_vez(db: Base, url: str, llave: str, accion: str) -> str | None:
+    """`subir`: manda las ligas de la PC a un servidor vacío. `bajar`: la PC toma las del servidor.
+    Devuelve el nombre de la copia de seguridad, si hizo falta una."""
+    async with cliente(url, llave) as c:
+        if accion == "subir":
+            r = await c.get("/api/enlace/estado")
+            r.raise_for_status()
+            if r.json()["ligas"]:
+                raise ValueError("El servidor ya tiene ligas; no se puede subir encima")
             await subir_imagenes(c, imagenes_en_uso(db))
-            (await c.post("/api/enlace/sembrar", **comprimir(exportar(db, completo=True)))).raise_for_status()
-            print("Subido.")
-            return
-        if aqui:
-            copia = config.DATOS / f"copia-antes-de-conectar-{time.strftime('%Y%m%d-%H%M%S')}.db"
-            print(f"La página ya tiene {alla} liga(s). Esta PC tomará lo de la página y dejará de usar sus {aqui} liga(s) locales.")
-            if not preguntar("Se guarda una copia antes. ¿Continuar?", False):
-                raise RuntimeError("No se hizo ningún cambio.")
-            db.ejecutar("VACUUM INTO ?", str(copia))
-            print("Copia:", copia.name)
+            (await c.post("/api/enlace/sembrar", **comprimir(await asyncio.to_thread(exportar, db, True)))).raise_for_status()
+            return None
         r = await c.get("/api/enlace/catalogo?completo=1")
         r.raise_for_status()
-        vaciar(db)
-        cargar_todo(db, r.json())
+        copia = None
+        if db.uno("SELECT 1 FROM ligas"):
+            copia = f"copia-antes-de-conectar-{time.strftime('%Y%m%d-%H%M%S')}.db"
+            db.ejecutar("VACUUM INTO ?", str(config.DATOS / copia))
+
+        def cambiar():
+            with db.transaccion():
+                vaciar(db)
+                cargar_todo(db, r.json())
+        await asyncio.to_thread(cambiar)
         await bajar_imagenes(c, db)
-        print("Datos de la página cargados en esta PC.")
+        return copia

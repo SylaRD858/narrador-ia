@@ -118,6 +118,5 @@ echo "  Panel  : https://$DOMINIO/control"
 HAY=$(runuser -u narrador-ligas -- "$APP/.venv/bin/python" -c "import sqlite3; print(sqlite3.connect('$DATOS/narrador.db').execute('SELECT COUNT(*) FROM usuarios').fetchone()[0])")
 if [[ "$HAY" == 0 ]]; then
   (cd "$APP" && runuser -u narrador-ligas -- env NARRADOR_ROL=web DATOS_DIR="$DATOS" "$APP/.venv/bin/python" -m narrador usuario "${DUENO:-eucar}") | sed 's/^/  /'
-  echo "  Clave de enlace para la PC (Conectar.bat): $CLAVE"
-  echo; echo "Guarde la contraseña y la clave de enlace. No se vuelven a mostrar."
+  echo; echo "Guarde la contraseña; no se vuelve a mostrar. En el programa de la PC se entra con esa misma cuenta."
 fi
